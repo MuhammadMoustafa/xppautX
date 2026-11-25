@@ -106,10 +106,24 @@ def initialize(a):
          protocol='one warm-up, five fresh processes (one when the warm-up exceeds LONG_RUN_SECONDS), rotating order, sample SD; checks untimed',
          adapter='registry command adapter; no protocol change during a series'))
     a.timed = not (a.check or a.plan or a.list)  # a listing and a plan time nothing
-    if a.timed and subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=REPO, text=True).strip():
-        raise RuntimeError('comparison requires a clean tracked checkout')
+    if a.timed and (changed := run_reads_changed()):
+        raise RuntimeError('comparison requires the files a timed run reads committed; uncommitted: ' + ', '.join(changed))
     if a.timed and ('microsoft' in platform.release().lower() or sys.platform != 'linux'):
         raise RuntimeError('Timing runs only on the Ubuntu comparison machine, never on the laptop')
+
+
+# The tracked paths a timed run reads from this checkout: its drivers and models, the measuring code, the Python integrators and
+# client, the readiness check, the uv environment. An uncommitted change there would be timed without a commit naming it; a change
+# anywhere else (the docs, core's sources, web2) is not read, since the programs are given by path and keyed by their hashes
+# (maintainer, 2026-11-25: "non committed files should not be an issue as long as the executable hash is the same")
+RUN_READS = ('paper/benchmarks/', 'tools/comparison_measure.py', 'tools/comparison-setup.sh', 'tools/python-integration/',
+             'tools/models/', 'tools/exportcompare.py', 'examples/', 'tests/autox/', 'python/', 'pyproject.toml', 'uv.lock')
+
+
+def run_reads_changed():
+    status = subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=REPO, text=True)
+    paths = [line[3:].split(' -> ')[-1] for line in status.splitlines()]
+    return [p for p in paths if p.startswith(RUN_READS)]
 
 
 def physical_cores(record):
