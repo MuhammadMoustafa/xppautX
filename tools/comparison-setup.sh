@@ -182,6 +182,33 @@ logrun() { # logrun LOG COMMAND...
   local log=$1; shift
   "$@" > "$log" 2>&1 || { tail -n 15 "$log" >&2; die "failed: $* (log $log)"; }
 }
+# build_input PATH: whether a tracked file goes into xppautX's binary (the sources, what embeds the page, the Makefile);
+# the docs, the paper, the checks and their scripts, web2's sources (its dist is embedded) and the examples do not
+build_input() {
+  case $1 in
+    docs/*|paper/*|tests/*|.github/*|.claude/*|.codex/*|*.md|tools/*.py|tools/*.sh|tools/*.mjs|tools/*.json|tools/*.imp|\
+    tools/*/*|web2/src/*|web2/test/*|web2/package.json|web2/package-lock.json|web2/tsconfig*.json|web2/*.mjs|examples/*|\
+    python/*|pyproject.toml|uv.lock|.gitignore|.gitattributes) return 1 ;;
+  esac
+  return 0
+}
+# same_build ROOT COMMIT: the commit of a finished xppautX build under ROOT, with the same make options, whose tree differs
+# from COMMIT's in no build input (the most recent such ancestor); fails when there is none
+same_build() {
+  local stamp old best='' n bestn='' f changed
+  for stamp in "$1"/xppautX-*/.comparison-built; do
+    [ -f "$stamp" ] && [ -x "$(dirname "$stamp")/xppautX" ] || continue
+    read -r old _ < "$stamp"
+    [ "$(cat "$stamp")" = "$old ${XPPAUTX_MAKE[*]}" ] || continue
+    git merge-base --is-ancestor "$old" "$2" 2>/dev/null || continue
+    changed=0
+    while IFS= read -r f; do build_input "$f" && { changed=1; break; }; done < <(git diff --name-only "$old" "$2")
+    [ $changed = 0 ] || continue
+    n=$(git rev-list --count "$old..$2")
+    [ -z "$bestn" ] || [ "$n" -lt "$bestn" ] && { best=$old; bestn=$n; }
+  done
+  [ -n "$best" ] && echo "$best"
+}
 do_build() {
   local b=$ROOT/build logs=$ROOT/build/logs commit dir s
   mkdir -p "$logs" || die "cannot make $logs"
@@ -189,7 +216,15 @@ do_build() {
   [ -z "$(git status --porcelain --untracked-files=no)" ] || die "this checkout has uncommitted changes; the comparison builds HEAD"
   commit=$(git rev-parse HEAD)
   dir=$b/xppautX-${commit:0:12}; s="$commit ${XPPAUTX_MAKE[*]}"
-  if kept xppautX "$dir" "$s" && [ -x "$dir/xppautX" ]; then echo "build: xppautX $commit kept"; else
+  # a commit that changes nothing xppautX is built from (docs, the comparison's scripts, checks) keeps the build it would
+  # repeat: the binary embeds its commit, so a new build would be a new binary and every timed unit would run again
+  # (maintainer, 2026-11-25: "changing the docs should not affect the comparison")
+  if ! kept xppautX "$dir" "$s"; then
+    local old
+    old=$(same_build "$b" "$commit") && { echo "build: xppautX $commit: no build input changed since ${old:0:12}, its build kept"; dir=$b/xppautX-${old:0:12}; }
+  fi
+  xdir=$dir
+  if [ "$dir" != "$b/xppautX-${commit:0:12}" ]; then :; elif kept xppautX "$dir" "$s" && [ -x "$dir/xppautX" ]; then echo "build: xppautX $commit kept"; else
     [ -e "$dir" ] && die "$dir exists without a matching stamp: move it away"
     mkdir "$dir" && git archive "$commit" | tar -x -C "$dir" || die "git archive failed"
     echo "build: xppautX $commit ..."
@@ -213,7 +248,7 @@ do_build() {
     (cd "$dir" && logrun "$logs/auto-07p-configure.log" ./configure $AUTO_CONFIGURE \
       && logrun "$logs/auto-07p-make.log" make) || exit 1   # serial: its Makefile races on support.mod under -j
     [ -d "$dir/bin" ] || die "AUTO-07p was not made"; stamp "$dir" "$s"; fi
-  echo "build: done. The drivers use: --xppautx $b/xppautX-${commit:0:12}/xppautX --xppaut $b/xppaut-8.0/xppaut AUTO_DIR=$b/auto-07p"
+  echo "build: done. The drivers use: --xppautx $xdir/xppautX --xppaut $b/xppaut-8.0/xppaut AUTO_DIR=$b/auto-07p"
 }
 
 # --- --record ----------------------------------------------------------------------------
