@@ -210,6 +210,27 @@ def throttle_ms(cpus):
     return readings
 
 
+THROTTLED_RERUNS = 3  # W888: a row throttled again after this many runs on a cooled CPU is kept, and run.py's verdict judges its unit (W851)
+
+
+def unthrottled(a, folder, run):
+    # W888 (#970): run() times one row into folder; when the pinned CPUs or their package were thermally throttled meanwhile, its
+    # times are of an 800 MHz clock: the folder is removed, the CPU left to cool (--ready: the package back at COOL_PACKAGE_CELSIUS)
+    # and the row run again. A plan, a listing and a check time nothing, so they run it once.
+    for tries in range(THROTTLED_RERUNS + 1):
+        before = throttle_ms(a.cores)
+        result = run()
+        after = throttle_ms(a.cores)
+        grown = max((after[k] - v for k, v in before.items() if k in after), default=0)
+        if not a.timed or not grown or tries == THROTTLED_RERUNS:
+            if grown:
+                progress(a, '%s: thermally throttled %.1f s on its last run, kept' % (folder, grown / 1000))
+            return result
+        progress(a, '%s: thermally throttled %.1f s, timed again once the CPU has cooled (run %d of %d)' % (folder, grown / 1000, tries + 2, THROTTLED_RERUNS + 1))
+        shutil.rmtree(folder)
+        wait_until_ready()
+
+
 def machine_snapshot(cpus=()):
     # One reading for a timed unit's record (W829): the busy CPU ticks, the process table and (W849) the throttle time of the CPUs the series pins.
     return dict(busy=busy_ticks(), table=process_table(), throttle=throttle_ms(cpus))

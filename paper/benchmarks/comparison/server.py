@@ -27,7 +27,7 @@ import traceback
 from importlib import metadata
 
 from common import (HERE, LONG_RUN_REASON, REPO, TOOLS, before_series, command, environment, initialize, inputs_sha, is_long, measure_sha, parser, progress,
-                    repetitions, reuse_key, rotation, save, sha, summarize, tree_sha, write_plan)
+                    repetitions, reuse_key, rotation, save, sha, summarize, tree_sha, unthrottled, write_plan)
 from integration import import_rows, importable
 sys.path.insert(0, str(TOOLS))
 from exportcompare import on_runge_kutta, with_double_storage
@@ -245,7 +245,8 @@ def run_unit(a, name, records):
                     progress(a, '%s %s rep %d: imported from %s' % (workload, arm, rep, a.reuse))
                     continue
                 job = dict(base, **({'rtols': summary[arm]['tolerances']} if arm == 'scipy' else {}))
-                result = sweep(a, a.out / 'runs' / workload / str(rep) / arm / 'run', arm, n, values, job)
+                run_folder = a.out / 'runs' / workload / str(rep) / arm / 'run'
+                result = unthrottled(a, run_folder, lambda: sweep(a, run_folder, arm, n, values, job))  # W888
                 rec = record_of(name, arm, n, rep, result, summary[arm], values, key)
                 if is_long(rec):
                     long_runs.add((arm, n))
