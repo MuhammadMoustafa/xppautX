@@ -134,6 +134,7 @@ struct ProtocolSession {
     /* json_state.cpp's: the state and data events are due, and the rows a
        run had stored when it reported last (a run that starts again reports fewer) */
     int state_dirty = 0, data_dirty = 0;
+    bool changed = false; /* the unsaved flag the last state event measured (json_state.cpp) */
     int rows_seen = INT_MAX;
     double live_state_last = 0; /* Display pacing only; solver steps are unchanged. */
     /* autoX subscriptions, pacing and client view tracking */

@@ -796,12 +796,20 @@ xpp::Result<std::string> session_bytes(xpp::Session &s, bool data)
 
 namespace {
 
-/* what the changed flag compares (xpp_session.h): the session file's state text as the next save writes it (the values,
-   options, views, windows, marks, frozen curves' names: everything the file keeps but its arrays; W884), and what stands for
-   those arrays, the data's rows and where the run ended, and the autoX diagram's points (its orbits change only with them,
-   W880). No orbit or data is read, so the state event can afford it. Nothing when the state text cannot be written, which
-   counts as changed */
-std::optional<std::uint64_t> session_fingerprint(xpp::Session &s)
+/* what stands for the session file's arrays in the changed flag (xpp_session.h): the data's rows and where the run ended, and the
+   autoX diagram's points (its orbits change only with them, W880). Read at once: no orbit or data is */
+std::uint64_t stored_fingerprint(const xpp::Session &s)
+{
+    xpp::Fingerprint f;
+    f.value(s.data_store->rows);
+    f.value(s.data_store->current_time);
+    f.value(diagram_count(*s.diagram));
+    return f.result();
+}
+
+/* the session file's state text as the next save writes it: the values, options, views, windows, marks, frozen curves' names:
+   everything the file keeps but its arrays (W884). Nothing when it cannot be written, which counts as changed */
+std::optional<std::uint64_t> state_fingerprint(xpp::Session &s)
 {
     xpp::snapx::Manifest man;
     man.model_name = s.model().this_file;
@@ -809,9 +817,6 @@ std::optional<std::uint64_t> session_fingerprint(xpp::Session &s)
     if (!text) return std::nullopt;
     xpp::Fingerprint f;
     f.bytes(text->data(), text->size());
-    f.value(s.data_store->rows);
-    f.value(s.data_store->current_time);
-    f.value(diagram_count(*s.diagram));
     return f.result();
 }
 
@@ -905,8 +910,10 @@ xpp::Result<bool> xpp_session_save_file(xpp::Session &s, const std::string &file
 
 bool xpp_session_changed(xpp::Session &s)
 {
-    const std::optional<std::uint64_t> now = session_fingerprint(s);
-    return !now || !s.saved_session->clean || *now != *s.saved_session->clean;
+    const std::optional<SessionFingerprint> &clean = s.saved_session->clean;
+    if (!clean || stored_fingerprint(s) != clean->stored) return true; /* a run that stored rows or points needs no state text written */
+    const std::optional<std::uint64_t> state = state_fingerprint(s);
+    return !state || *state != clean->state;
 }
 
 bool xpp_session_has_unsaved(xpp::Session &s)
@@ -917,7 +924,8 @@ bool xpp_session_has_unsaved(xpp::Session &s)
 
 void xpp_session_mark_clean(xpp::Session &s)
 {
-    s.saved_session->clean = session_fingerprint(s);
+    const std::optional<std::uint64_t> state = state_fingerprint(s);
+    s.saved_session->clean = state ? std::optional<SessionFingerprint>(SessionFingerprint{*state, stored_fingerprint(s)}) : std::nullopt;
 }
 
 std::optional<std::string> xpp_session_snapshot(xpp::Session &s)

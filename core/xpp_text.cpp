@@ -70,7 +70,7 @@ bool parse_uint64(std::string_view text, std::uint64_t &value) { return parse_wh
 void vformat_append(std::string &out, std::string_view fmt, std::format_args args) noexcept
 {
     try {
-        std::vformat_to(std::back_inserter(out), fmt, args);
+        out += std::vformat(fmt, args); /* vformat_to into a back_inserter pushes the characters one by one */
     } catch (...) {
         format_failed(__FILE__, __LINE__);
     }

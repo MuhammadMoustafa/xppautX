@@ -170,7 +170,8 @@ bool write_path_ok(std::string_view path, bool opening = false);
    (T27). -1 when it cannot be given one. */
 int stream_fd(FILE *f);
 /* Creates path for writing, failing when it exists already (a link
-   included, which is never followed): the temp files of a replace.
+   included, which is never followed): the temp files of a replace, in the folder of the file they replace, which the
+   writer prepared (prepare_write_folder) a moment before: only the write guard is asked again.
    binary false is text mode ("w"), true binary ("wb"). NULL on failure. */
 FILE *create_new(std::string_view path, bool binary);
 /* Streaming text output: create or truncate a plain file, refusing a link

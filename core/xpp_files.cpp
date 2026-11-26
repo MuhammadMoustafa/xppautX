@@ -637,7 +637,7 @@ FILE *open_write_plain(std::string_view path_view)
 
 FILE *create_new(std::string_view path_view, bool binary)
 {
-    if (!write_path_ok(path_view) || !prepare_write_folder(path_view)) return nullptr;
+    if (!write_path_ok(path_view)) return nullptr;
     return create_plain(path_view, binary);
 }
 

@@ -15,7 +15,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
-#include <iomanip>
+#include <array>
+#include <charconv>
 #include <numbers>
 #include <sstream>
 #include <string>
@@ -218,11 +219,21 @@ double Random::poisson(double xm)
 
 std::string Random::save() const
 {
-    std::ostringstream os;
-    os.imbue(std::locale::classic());
-    for (std::uint64_t word : words_) os << word << ' ';
-    os << index_ << ' ' << (have_spare_ ? 1 : 0) << ' ' << std::setprecision(17) << spare_;
-    return os.str();
+    constexpr std::size_t word_chars = 21; /* a 64-bit value's at most 20 digits and the space after it */
+    constexpr std::size_t tail_chars = 64; /* the index, the flag and the spare */
+    std::string text(STATE_WORDS * word_chars + tail_chars, ' ');
+    char *const end = text.data() + text.size();
+    char *at = text.data();
+    const auto put = [&at, end](std::uint64_t v) {
+        at = std::to_chars(at, end, v).ptr;
+        *at++ = ' ';
+    };
+    for (std::uint64_t word : words_) put(word);
+    put(index_);
+    put(have_spare_ ? 1 : 0);
+    text.resize(static_cast<std::size_t>(at - text.data()));
+    xpp::format_append(text, "{:.17g}", spare_);
+    return text;
 }
 
 bool Random::load(const std::string &state)

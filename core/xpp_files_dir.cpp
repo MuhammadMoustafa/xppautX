@@ -63,13 +63,25 @@ std::string config_path(std::string_view name)
 }
 
 namespace {
+
+/* a bare drive ("C:") is no folder to make or test (W220). */
+bool bare_drive(const std::string &part) { return part.size() == 2 && part[1] == ':' && std::isalpha(static_cast<unsigned char>(part[0])); }
+
 bool walk_dirs(std::string_view path, std::string_view anchor, bool create)
 {
     const std::string base = absolute(anchor.empty() ? "." : anchor);
-    for (const PathPart &component : path_parts(absolute(path), base)) {
+    const std::vector<PathPart> parts = path_parts(absolute(path), base);
+    /* The parts above the anchor are the anchor's own and come first: when the last of them is a folder, so are all before it
+       (the system resolved them to find it), and the walk starts below it: a deep folder costs one stat, not one per level. */
+    std::size_t start = 0;
+    while (start < parts.size() && !parts[start].below_anchor) start++;
+    Stat above;
+    if (start == 0 || bare_drive(parts[start - 1].path) || stat_follow(parts[start - 1].path.c_str(), &above) != 0 || !S_ISDIR(above.st_mode))
+        start = 0;
+    for (std::size_t i = start; i < parts.size(); i++) {
+        const PathPart &component = parts[i];
         const std::string &part = component.path;
-        /* a bare drive ("C:") is no folder to make or test (W220). */
-        if (part.size() == 2 && part[1] == ':' && std::isalpha(static_cast<unsigned char>(part[0]))) continue;
+        if (bare_drive(part)) continue;
         if (component.below_anchor && link_on_way(part.c_str())) { errno = ELOOP; return false; }
         Stat st;
         if (stat_follow(part.c_str(), &st) == 0) {
@@ -239,12 +251,22 @@ Result<std::string> make_temp_dir(std::string_view model_folder)
 bool is_scratch(std::string_view path, bool root_only)
 {
     try {
-        std::filesystem::path folder(path);
+        const std::filesystem::path folder(path);
         /* A relative read names a recording member, even while replay's
            cwd is scratch. Only explicit scratch paths bypass that server. */
         if (!folder.is_absolute()) return false;
         for (const auto &part : folder)
             if (part == "..") return false;
+        /* the scratch folder of this process the path is, or is in: found by its name before any file is touched, since
+           what is no scratch path (a model's folder: the most asked) needs no ancestor checked */
+        std::filesystem::path scratch = folder;
+        for (;;) {
+            long long pid;
+            if (scratch.empty()) return false;
+            if (named_pid(scratch.filename().string(), SCRATCH_PREFIX, &pid) && pid == own_pid()) break;
+            if (root_only || scratch == scratch.parent_path()) return false;
+            scratch = scratch.parent_path();
+        }
         /* Check every ancestor before canonicalizing, including the temp
            base: a user-planted alias must never gain scratch permission. */
         for (const PathPart &part : path_parts(folder.string(), folder.root_path().string()))
@@ -252,18 +274,10 @@ bool is_scratch(std::string_view path, bool root_only)
         std::error_code error;
         const auto base = std::filesystem::canonical(temp_base(), error);
         if (error) return false;
-        while (!folder.empty()) {
-            long long pid;
-            if (named_pid(folder.filename().string(), SCRATCH_PREFIX, &pid) && pid == own_pid()) {
-                const auto parent = std::filesystem::canonical(folder.parent_path(), error);
-                /* in the system's temp folder, or in a model folder's .xppautx/tmp (make_temp_dir) */
-                const bool in_model_tmp = parent.filename() == MODEL_TMP_FOLDER && parent.parent_path().filename() == MODEL_STATE_FOLDER;
-                return !error && (parent == base || in_model_tmp) && is_dir(folder.string());
-            }
-            if (root_only || folder == folder.parent_path()) return false;
-            folder = folder.parent_path();
-        }
-        return false;
+        const auto parent = std::filesystem::canonical(scratch.parent_path(), error);
+        /* in the system's temp folder, or in a model folder's .xppautx/tmp (make_temp_dir) */
+        const bool in_model_tmp = parent.filename() == MODEL_TMP_FOLDER && parent.parent_path().filename() == MODEL_STATE_FOLDER;
+        return !error && (parent == base || in_model_tmp) && is_dir(scratch.string());
     } catch (const std::bad_alloc &) {
         xpp::out_of_memory("naming the scratch folder");
     }

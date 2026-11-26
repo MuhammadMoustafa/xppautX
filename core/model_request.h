@@ -28,12 +28,20 @@ struct Manifest {
 
 } // namespace xpp
 
+/* what the changed flag compares (xpp_session_changed): the fingerprints of the session file's state text and of what stands for
+   its arrays (the data's rows and the autoX diagram's points), apart, so a run that stored any shows a change without the text
+   being written */
+struct SessionFingerprint {
+    std::uint64_t state = 0, stored = 0;
+    bool operator==(const SessionFingerprint &) const = default;
+};
+
 /* the session file last saved or opened; a Session's (session.h) */
 struct SavedSession {
     std::string file;           /* the .snapx */
     /* the session's fingerprint when it was saved, opened or loaded (xpp_session_changed); nothing when it could not be made,
        which counts as changed */
-    std::optional<std::uint64_t> clean;
+    std::optional<SessionFingerprint> clean;
 };
 
 /* A session archive carries its saved model and all session members.

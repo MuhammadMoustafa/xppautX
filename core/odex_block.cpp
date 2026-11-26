@@ -340,14 +340,20 @@ void Out::entry(std::string_view key)
 void Out::quote(std::string_view text)
 {
     out_ += '"';
-    for (const char c : text) {
+    std::size_t run = 0; /* where the characters not yet copied start: the plain ones go in runs, not one by one */
+    for (std::size_t i = 0; i < text.size(); i++) {
+        const char c = text[i];
+        if (c != '\n' && c != '\r' && c != '"' && c != '\\') continue;
+        out_.append(text.substr(run, i - run));
+        run = i + 1;
         if (c == '\n' || c == '\r') {
             if (!bad_) bad_ = "a newline cannot be written in a string";
             continue;
         }
-        if (c == '"' || c == '\\') out_ += '\\';
+        out_ += '\\';
         out_ += c;
     }
+    out_.append(text.substr(run));
     out_ += '"';
 }
 

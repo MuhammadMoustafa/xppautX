@@ -123,8 +123,10 @@ void buf_sets(std::string &b, const xpp::Session &s)
     BUF_LIT(b, "]");
 }
 
-/* the state as an object, as the state event and session.get_state's result carry it */
-std::string build_state(xpp::Session &s)
+/* the state as an object, as the state event and session.get_state's result carry it. `changed` is measured (xpp_session_changed
+   may write the whole state text) unless a command is still running: its flush repeats what the last state measured, and the
+   command's end measures it again */
+std::string build_state(xpp::Session &s, bool measure_changed)
 {
     const xpp::Model &m = s.model();
     std::string b;
@@ -225,7 +227,8 @@ std::string build_state(xpp::Session &s)
         buf_str(b, saved.file.c_str());
         BUF_LIT(b, "}");
     }
-    buf_format(b, ",\"changed\":{},\"can_undo\":{},\"can_redo\":{}", xpp_session_changed(s) ? "true" : "false",
+    if (measure_changed) session.changed = xpp_session_changed(s);
+    buf_format(b, ",\"changed\":{},\"can_undo\":{},\"can_redo\":{}", session.changed ? "true" : "false",
                s.value_undo->undo.empty() ? "false" : "true", s.value_undo->redo.empty() ? "false" : "true");
     /* the commands that cannot run now and why (W774): the export window greys them */
     BUF_LIT(b, ",\"unavailable\":[");
@@ -249,23 +252,25 @@ std::string build_state(xpp::Session &s)
     return b;
 }
 
-} // namespace
-
-void send_state(xpp::Session &s)
+void send_state_event(xpp::Session &s, bool measure_changed)
 {
     session.state_dirty = 0;
     evaluate_derived(s.parser);
     if (!out_wanted()) return;
-    std::string b = build_state(s);
+    std::string b = build_state(s, measure_changed);
     b.insert(1, "\"ev\":\"" + std::string(xpp::events::SESSION_STATE) + "\",");
     send_buf(b);
 }
+
+} // namespace
+
+void send_state(xpp::Session &s) { send_state_event(s, true); }
 
 xpp::Result<std::string> session_get_state(xpp::Session &s)
 {
     session.state_dirty = 0;
     evaluate_derived(s.parser);
-    return build_state(s);
+    return build_state(s, true);
 }
 
 void j_state_dirty(void) { session.state_dirty = 1; }
@@ -273,7 +278,7 @@ void j_state_dirty(void) { session.state_dirty = 1; }
 void send_state_if_dirty(void)
 {
     /* at a flush (json_io.cpp), from anywhere: the current session */
-    if (session.state_dirty) send_state(client());
+    if (session.state_dirty) send_state_event(client(), false);
 }
 
 /* ---- data table ---------------------------------------------------------------
