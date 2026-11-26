@@ -65,3 +65,46 @@ did not touch: W889 "autoX at four threads sometimes takes twice its CPU time fo
   more system calls, among them the model folder's `.xppautx` made on a first run, W791) and 55 more page faults, not
   instructions (the command's own user instructions are equal). Not located further: perf here cannot sample the kernel.
 - docs/protocol.md's text of `changed` still describes W209's values rule, not W884's session file's state text.
+
+## W893 (#975): the first autoX run's extra syscalls and page faults
+
+Same harness, fresh process per sample, medians of 20, finite difference; minor faults from `/proc/<pid>/stat` read
+at `autox.run`'s send and at its `done`; the window's syscalls from `strace -f -ttt -T` cut between the read of the
+`autox.run` line and the write of `done`.
+
+| First run | window (ms) | minor faults | syscalls |
+|---|---|---|---|
+| W617 | 1.20 | 13 | 130 |
+| master after W892 | 1.53 | 65 | 209 |
+| the model compiled before the window (an `run.initial` first) | 1.34 | 25 | |
+| the same, and `.xppautx` there before | 1.30 | 25 | |
+| W893 | 1.49-1.50 | 67 | |
+
+The extra, one by one:
+- **The model's first compile, 0.2 ms and 40 faults** (W713: `ensure_compiled` at the first compute command, which
+  W617 never had): `translate_model` 0.14 M instructions and TinyCC 0.73 M (`tcc_new` zeroes a 128 KB identifier
+  table, two 256 KB allocation pools are made and freed, so the heap is trimmed and grown again, and TinyCC's own code
+  pages are touched for the first time), then an `mprotect` of the code. With it done first the row is 1.34 ms, 1.10x W617.
+  A trade-off for the maintainer, not a defect: W713 moved this cost from the load to the first computation, W821 made TinyCC's
+  code the first tier; it pays for itself on a longer run. Without TinyCC (MIR alone, a pinned single CPU waits for its
+  compile) the row is 1.93 ms. A run that stays interpreted until it is long enough (a lazy TinyCC, as W717 did MIR) would
+  remove the 0.2 ms from short runs; a run on threads needs the native code at once (`native_ready`), so it would not help
+  the thread rows.
+- **`.xppautx` made on a first run, 0.05 ms** (W791): `mkdir` twice, the `.gitignore`, and the folder walks around them
+  (about 30 syscalls). Only the first run of a model folder pays it; not removable without dropping the folder.
+- **A file read in pieces opened once more to find its end**: `for_each_chunk` (copy_into, the solutions index) asked for
+  a second piece after a short one. Fixed: a short piece is the last (4 syscalls and two buffers less per file read;
+  0.03 ms of the row).
+- Left as designed: two `std::filesystem::canonical` (22 `readlink`s, 0.01 ms), the stale sweeps of the scratch parent and
+  the probe of the autoX folder (two `opendir`s), the Sink's temp file and rename for each run file (W739/W865), the
+  link checks of every file (W731, security: unchanged).
+
+Threads. The rows pinned to 4 cores (the series' `a.cores[:threads]`) take 1.48 ms at 4 threads and at 1 thread, cold,
+and 1.28 warm: the worker pool (`AutoxParallel`, a `clone3` and the workers' malloc arenas' 67 `mprotect`s in the window of an
+equilibrium run, which has no mesh) costs nothing measurable here, so it is left alone. The rows are not pinned to one
+CPU in run.py but to the first N cores.
+
+run.py pass 1 (one repeat per row): ratios 1.33-1.55 for 12 of the 16 rows, 1.85-2.48 for four noisy ones (the first
+diagram row, the second-thread rows; the same rows were 1.2-1.5 in W892's pass and 1.5-1.8 before it). The one
+steady row in the pinned harness is 1.24x W617; run.py's rows are higher by what its own driver adds around the
+window, which I did not trace. Not at +25% in run.py: the cause measured is the first compile above.

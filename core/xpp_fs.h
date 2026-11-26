@@ -170,6 +170,7 @@ Result<> for_each_chunk(FileSystem &fs, const std::string &where, std::string_vi
         if (!chunk) return std::unexpected(chunk.error());
         if (chunk->empty()) return {};
         piece(std::string_view(*chunk));
+        if (chunk->size() < file_chunk_bytes) return {}; /* a short piece is the last: no second read to find the end */
         offset += chunk->size();
     }
 }
