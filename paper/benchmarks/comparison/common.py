@@ -18,6 +18,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -210,23 +211,60 @@ def throttle_ms(cpus):
     return readings
 
 
-THROTTLED_RERUNS = 3  # W888: a row throttled again after this many runs on a cooled CPU is kept, and run.py's verdict judges its unit (W851)
+FREQ_FILE = '/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq'  # kHz; a machine without it (macOS, a VM) samples nothing
+SLOW_CLOCK_KHZ = 1500000  # W890: W889's collapses held every pinned core at 0.8-1.4 GHz; a working core here reads 2.4-4.8 GHz
+SLOW_CLOCK_SECONDS = 1.0  # W890: W889's collapses lasted 4-5 s; a ramp's single low sample is not one
+CLOCK_POLL_SECONDS = 0.1  # W890: the sampler's poll interval, a few sysfs reads on the series' own unpinned CPU
+SLOWED_RERUNS = 3  # W888: a row slowed again after this many runs on a cooled CPU is kept, and run.py's verdict judges its unit (W851)
 
 
-def unthrottled(a, folder, run):
-    # W888 (#970): run() times one row into folder; when the pinned CPUs or their package were thermally throttled meanwhile, its
-    # times are of an 800 MHz clock: the folder is removed, the CPU left to cool (--ready: the package back at COOL_PACKAGE_CELSIUS)
-    # and the row run again. A plan, a listing and a check time nothing, so they run it once.
-    for tries in range(THROTTLED_RERUNS + 1):
+def slow_clock_seconds(cpus, run):
+    # W890 (#972): run() with a thread reading the cpus' clocks meanwhile; returns run()'s result and the seconds the fastest of them
+    # stayed under SLOW_CLOCK_KHZ. W889 (#971) found the clock of every pinned core falling to 800 MHz together for 4-5 s, the
+    # thermal_throttle counters unchanged, so no counter shows it.
+    files = [Path(FREQ_FILE % cpu) for cpu in cpus if Path(FREQ_FILE % cpu).exists()]
+    done = threading.Event()
+    slow = [0.0]
+
+    def sample():
+        while not done.wait(CLOCK_POLL_SECONDS):
+            try:
+                fastest = max(int(f.read_text()) for f in files)
+            except (OSError, ValueError):
+                continue
+            if fastest < SLOW_CLOCK_KHZ:
+                slow[0] += CLOCK_POLL_SECONDS
+
+    sampler = threading.Thread(target=sample, daemon=True)
+    if files:
+        sampler.start()
+    try:
+        return run(), slow[0]
+    finally:
+        done.set()
+        if files:
+            sampler.join()
+
+
+def on_full_clock(a, folder, run):
+    # W888 (#970), W890 (#972): run() times one row into folder; when the pinned CPUs or their package were thermally throttled
+    # meanwhile, or their clock collapsed (slow_clock_seconds), its times are of an 800 MHz clock: the folder is removed, the CPU
+    # left to cool (--ready: the package back at COOL_PACKAGE_CELSIUS) and the row run again. A plan, a listing and a check time
+    # nothing, so they run it once.
+    if not a.timed:
+        return run()
+    for tries in range(SLOWED_RERUNS + 1):
         before = throttle_ms(a.cores)
-        result = run()
+        result, slow = slow_clock_seconds(a.cores, run)
         after = throttle_ms(a.cores)
         grown = max((after[k] - v for k, v in before.items() if k in after), default=0)
-        if not a.timed or not grown or tries == THROTTLED_RERUNS:
-            if grown:
-                progress(a, '%s: thermally throttled %.1f s on its last run, kept' % (folder, grown / 1000))
+        why = '; '.join(s for s in ('thermally throttled %.1f s' % (grown / 1000) if grown else '',
+                                    'clock under %.1f GHz for %.1f s' % (SLOW_CLOCK_KHZ / 1e6, slow) if slow >= SLOW_CLOCK_SECONDS else '') if s)
+        if not why or tries == SLOWED_RERUNS:
+            if why:
+                progress(a, '%s: %s on its last run, kept' % (folder, why))
             return result
-        progress(a, '%s: thermally throttled %.1f s, timed again once the CPU has cooled (run %d of %d)' % (folder, grown / 1000, tries + 2, THROTTLED_RERUNS + 1))
+        progress(a, '%s: %s, timed again once the CPU has cooled (run %d of %d)' % (folder, why, tries + 2, SLOWED_RERUNS + 1))
         shutil.rmtree(folder)
         wait_until_ready()
 

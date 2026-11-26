@@ -15,8 +15,8 @@ import traceback
 from types import SimpleNamespace
 
 from common import (BENCH, REPO, TOOLS, before_series, command, derived_program_sha, earlier_context, environment, executable_sha,
-                    initialize, link_tree, mark_reused, measure_sha, progress, module, parser, reachable_sha, repetitions, rotation,
-                    save, selected, sha, short_home, summarize, tracked_text, tree_sha, unthrottled, write_plan, W809_NAMES)
+                    initialize, link_tree, mark_reused, measure_sha, on_full_clock, progress, module, parser, reachable_sha, repetitions, rotation,
+                    save, selected, sha, short_home, summarize, tracked_text, tree_sha, write_plan, W809_NAMES)
 import autoxcompare as comparison
 import auto_reference as reference
 from comparison_measure import RunClock, process_cpu
@@ -1029,7 +1029,7 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                     if a.reuse:
                         progress(a, '%s/%s: row %s runs fresh: %s' % (name, mode, label, source))
                     if program == 'xppautx':
-                        result = unthrottled(a, folder, lambda: native(a, run_d, folder, threads, events, jac, True))  # W888
+                        result = on_full_clock(a, folder, lambda: native(a, run_d, folder, threads, events, jac, True))  # W888, W890
                         agreement = gate(name, run_d, result, repeat_references(run_d, refs)) if rep == 0 else dict(passed=hashlib.sha256(result['data']).hexdigest() == baselines[label])
                         digest = hashlib.sha256(result['data']).hexdigest()
                     else:

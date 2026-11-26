@@ -25,8 +25,11 @@ thermal_throttle counters read at the unit's start and end) has the throttle kep
 W851 (#932): throttling only lengthens times, so a throttled unit is judged like any other: same or faster passes, with a run.log line
 naming its throttle; slower is disturbed (run again once --ready passes, DISTURBED_RUNS). Any growth of a counter counts, with no bound;
 a machine without the counters judges as before.
-W888 (#970): a timed row throttled while it ran is timed again once --ready passes (common.unthrottled, at most THROTTLED_RERUNS
+W888 (#970): a timed row throttled while it ran is timed again once --ready passes (common.on_full_clock, at most SLOWED_RERUNS
 times), so a unit's verdict reads rows of a cooled CPU; the unit's own counters still go into its .competing.json.
+W890 (#972): so is a row during which the fastest pinned core's clock stayed under SLOW_CLOCK_KHZ for SLOW_CLOCK_SECONDS
+(common.slow_clock_seconds samples scaling_cur_freq): W889 (#971) found all four cores falling to 800 MHz together for 4-5 s, the
+throttle counters unchanged, about once in 100-200 four-thread repetitions, a firmware limit outside xppautX.
 
 W830: a unit's verdict also compares each xppautX row with the same row of every other program in its attempt (XPPAUT, AUTO-07p,
 Python: W617's own times, never rerun). A row behind another program is reported (run.log, done.json's `against` and `behind`,

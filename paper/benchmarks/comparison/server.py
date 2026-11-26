@@ -26,8 +26,8 @@ import time
 import traceback
 from importlib import metadata
 
-from common import (HERE, LONG_RUN_REASON, REPO, TOOLS, before_series, command, environment, initialize, inputs_sha, is_long, measure_sha, parser, progress,
-                    repetitions, reuse_key, rotation, save, sha, summarize, tree_sha, unthrottled, write_plan)
+from common import (HERE, LONG_RUN_REASON, REPO, TOOLS, before_series, command, environment, initialize, inputs_sha, is_long, measure_sha, on_full_clock, parser, progress,
+                    repetitions, reuse_key, rotation, save, sha, summarize, tree_sha, write_plan)
 from integration import import_rows, importable
 sys.path.insert(0, str(TOOLS))
 from exportcompare import on_runge_kutta, with_double_storage
@@ -246,7 +246,7 @@ def run_unit(a, name, records):
                     continue
                 job = dict(base, **({'rtols': summary[arm]['tolerances']} if arm == 'scipy' else {}))
                 run_folder = a.out / 'runs' / workload / str(rep) / arm / 'run'
-                result = unthrottled(a, run_folder, lambda: sweep(a, run_folder, arm, n, values, job))  # W888
+                result = on_full_clock(a, run_folder, lambda: sweep(a, run_folder, arm, n, values, job))  # W888, W890
                 rec = record_of(name, arm, n, rep, result, summary[arm], values, key)
                 if is_long(rec):
                     long_runs.add((arm, n))

@@ -14,8 +14,8 @@ import sys
 import traceback
 
 from common import (BENCH, INPUT_SUFFIXES, HERE, LONG_RUN_REASON, LONG_RUN_SECONDS, REPO, TOOLS, before_series, progress, command, derived_key, earlier_context, earlier_program, environment,
-                    initialize, is_long, link_tree, mark_reused, measure_sha, module, parser, program_inputs, repetitions, required_repetitions,
-                    reuse_key, rotation, save, selected, sha, short_home, summarize, unthrottled, wanted, write_plan)
+                    initialize, is_long, link_tree, mark_reused, measure_sha, module, on_full_clock, parser, program_inputs, repetitions, required_repetitions,
+                    reuse_key, rotation, save, selected, sha, short_home, summarize, wanted, write_plan)
 
 screen = module('screen', BENCH / 'five-model-screen/screen.py')
 scaling = module('scaling', BENCH / 'size-scaling/scaling.py')
@@ -173,7 +173,7 @@ def launch(a, model, engine, folder, measured):
         argv = engine_argv(a, model, engine, folder / (model.stem + '.ode.set'))
         with short_home() as home:
             return command(argv, folder, measured=measured, cpus=a.cores[:1], env=environment(home))
-    result = unthrottled(a, folder, run) if measured else run()  # W888: a throttled row is timed again on a cooled CPU
+    result = on_full_clock(a, folder, run) if measured else run()  # W888, W890: a throttled or slowed row is timed again on a cooled CPU
     output = folder / 'output.dat'
     if output.exists():
         rows = [[float(v) for v in line.split()] for line in output.read_text().splitlines() if line.strip()]
