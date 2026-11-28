@@ -453,6 +453,9 @@ def tree_sha(items):
     return h.hexdigest()
 
 
+SCHEMA_PATH = 'docs/odex-options.schema.json'  # what numerics.py reads the defaults from (its SCHEMA)
+
+
 def python_sha():
     # the Python arm's program: its files, and the numerics defaults it starts from, which it reads from the options schema (W804)
     sys.path.insert(0, str(PYTHON_DIR))
@@ -664,7 +667,11 @@ def derived_program_sha(a, engine):
         return executable_sha(a, engine) if same_folder and all(f.stat().st_mtime <= started for f in auto_files(a.auto_dir)) else None
     if engine == 'python':
         names = subprocess.check_output(['git', 'ls-tree', '--name-only', provenance['commit'], 'tools/python-integration/'], cwd=REPO, text=True).split()
-        return proven_python_program(tree_sha((Path(n).name, git_text(provenance['commit'], n)) for n in names if n.endswith('.py')))
+        files = {Path(n).name: git_text(provenance['commit'], n) for n in names if n.endswith('.py')}
+        # W897: python_sha also hashes the defaults the schema gives; with the commit's files and schema today's, so is its hash
+        if files == {f.name: f.read_bytes() for f in PYTHON_DIR.glob('*.py')} and git_text(provenance['commit'], SCHEMA_PATH) == (REPO / SCHEMA_PATH).read_bytes():
+            return python_sha()
+        return proven_python_program(tree_sha(files.items()))
     return list(provenance['binaries'].values())[('xppautx', 'xppaut').index(engine)]
 
 
