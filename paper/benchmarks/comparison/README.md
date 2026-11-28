@@ -147,7 +147,8 @@ Drivers take `--only UNIT` (a unit's name, or its model's), `--list` and `--plan
   an earlier attempt kept (a series before W452) is keyed the same way. The dop853 reference's model is compared without the
   array plot's three labels (`terman.DISPLAY_OPTIONS`, each named with its reason; W806): a label-only change of `episodic.odex` keeps
   the key, and any other change of the model changes it.
-- T1's and E1's repetition windows come from the earlier attempt's `window.json`; T2's sized mode (`adaptive-sized`) is planned as
+- T1's and E1's repetition windows come from the earlier attempt's `window.json`, and their longer window (`adaptive-repeat-N`) from its
+  `repeat-sizing.json` (W899: sized again from a faster binary's warm-ups, no other program's row matched); T2's sized mode (`adaptive-sized`) is planned as
   its earlier attempt sized it (its pilot wall), so the plan names its rows; an unsupported program (`pilot-xppaut-unsupported.json`)
   has no rows to plan. An earlier row that finished but was not equal work is imported with that verdict, not run again.
 

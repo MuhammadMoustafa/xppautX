@@ -1071,7 +1071,10 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
             if rep == 0 and shortest is not None and shortest < MIN_WINDOW:
                 # Size all rows from their warm-ups, including exact/parallel
                 # rows. Restart excluded warm-ups with the longer common window.
-                longer = max(count + 1, math.ceil(count * MIN_WINDOW / shortest))
+                # the earlier attempt's choice where there is one, as the first stage takes its window (W899): programs not run
+                # again then compare equal work with those run now
+                earlier = earlier_mode_file(a, name, mode, 'repeat-sizing.json') if a.reuse else None
+                longer = earlier['chosen'] if earlier else max(count + 1, math.ceil(count * MIN_WINDOW / shortest))
                 save(out / 'repeat-sizing.json', dict(shortest_warmup=shortest, old=count, chosen=longer))
                 return workload(a, name, d, targets, timed, records, mode + '-repeat-%d' % longer, longer)
         save(out / 'completion.json', dict(passed=True, timed=True))
