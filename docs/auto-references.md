@@ -2970,3 +2970,36 @@ AUTO-07p writes every point of a boundary value branch (`tstauto_exp`, `tstauto_
 AUTO-07p's `NEWLAB` (reference/auto-07p/src/io.f90:1159-1184) gives a branch started at a label the label's own number, `AP%IBR=IRS`, for a branch switch from a regular point with `|ISW|=2`, a periodic run from a Hopf point (`IPS=2` and `ITP=3` style starts), a boundary value restart and an optimisation restart from a fold. AUTO-07p writes every run to its own `fort.7`/`.b` files, so the number it gives such a branch is unique only within that run's file, and the label and the branch number can coincide without harm.
 
 xppautX keeps every run in one diagram, so the same number would name two branches there: XPPAUT's AUTO does the same (reference/xppaut-8.0/autlib1.c:4446-4460, `ibr = irs`), and ode_motoneuron6c's cycles from Hopf label 10 shared number 10 with its Hopf curve. Our difference: a branch started at a label takes `mbr + 1`, the next free number, as every other start does (`io.f90:1177-1181`'s `IBR=MBR+1` branch). The label is kept in the point's `from` field, which the page and the diagram read for the start of a periodic branch, so no information is lost by the renumbering. The baselines that changed (25 models of tests/autox, only in the branch-number column) are listed in the CHANGELOG entry's commit; their point values are equal row for row.
+
+## W898: a torus curve's branch point and R2 at tight tolerances, found without the corrector reaching them ([#980](https://github.com/MuhammadMoustafa/xppautX/issues/980))
+
+W718's report lost forced_pp_ns's 19 exact rows: the converged exact run's ns_up (Newton tolerances 1e-10, special-point tolerance 1e-8, the exact
+Jacobian) had no BP and no R2, which W617's run (5975912bc81b) and the finite-difference pilot have. **Cause**, bisected to W832's exact torus Jacobian
+(3d9084c4; f65eda7d finds them) but not a defect of it (it agrees with central differences to 2e-10): the run's step from theta = pi - 1.8e-3 to
+pi + 3.2e-3 brackets both zeros, and both searches are lost with "the corrector did not converge". The BP's first trial lands 3e-7 from the zero (test
+-7e-13) and converges in 4 iterations; the trial 5e-9 short of it (location_step) stalls with increments of 1e-8 to 5e-8 over 100 iterations, above
+the tolerance 1e-10. The torus equations' Jacobian is singular at theta = pi (sin(theta) = 0: the real and imaginary parts of the eigenvector decouple,
+W419), its smallest singular value falling as |theta - pi| (docs/studies/w898_torus_bp_check.py: 2.1e-1, 2.1e-2, 2.1e-3, 2.1e-4 at pi - 0.1 to pi - 1e-4),
+so the increments' noise floor rises as 1/distance^2 and the tolerance is reached only while the point is farther than about 1e-6 from theta = pi:
+the R2's search stalled at 1.8e-6. Whether a run found the points at all was luck of where its noise fell: W617's run did, W832's torus Jacobian, which differs from it by
+2e-10, did not, and the finite-difference run at these tolerances loses them as well (master).
+
+**The BP is real**, as a branch point of the Neimark-Sacker curve's own defining system (the AUTO torus system, here written for the model's Poincare map,
+docs/studies/w898_torus_bp_check.py, numpy and scipy, none of any program's continuation): at theta = pi the system is the period-doubling curve's
+(M v = -v), so where the two curves meet, the 1:2 point, they cross. The 6 x 7 Jacobian has rank 5 at the true R2 (smallest singular value 1.4e-8
+against 8.4e-1 for the next), its two null vectors are the period-doubling curve's tangent (parallel to it in (eps, b0): |cos| = 1.000000) and the torus
+curve's, which has no (eps, b0) part: the curve turns back there, eps and b0 stationary in theta. It is not a branch point of the cycles: det(I - M) = 4,
+no multiplier +1 (the W585 reading, now with the Jacobian's rank as the test). AUTO-07p's BP label there is therefore also the crossing with the PD curve.
+
+**Fix** (core/autox_lib1.cpp, locate_special_point): where the torus equations are singular (W405), a search whose next trial the corrector cannot
+converge on ends at its last converged point when that is within sqrt(EPSS) (1 + sqrt(|DS DSMAX|)) of the zero (`singular_zero_tolerance`; the
+point's remaining distance is the secant's next step), by the stationarity above within EPSS of the zero in the curve's parameters (the R2's second null
+vector). Two zeros there, the BP and the resonance, are one point within that distance (the coincidence rule of location_sign_change uses it, so W585's
+and W588's deferral serves them), and W588's stored point is taken only when no iterate converged. Where the search reaches the zero, nothing changes. A new
+description, tests/autox/forced_pp_ns_converged.json, runs ns_up at the converged run's tolerances (finite differences: its baseline has the BP at row 70
+and the R2 at row 71; without the fix the run labels neither); the converged exact run's points, at default, 1e-8, 1e-9 and 1e-12 tolerances and step.max
+0.002 and 0.003, with the exact and the finite-difference Jacobian, have both. The baseline's R2 is 1.7e-11 in eps and 3.3e-12 in b0 from the true R2
+(`docs/studies/w585_torus_r2_check.py`, trace + 2 = 7.7e-12); the exact run's within 1.2e-8 (a point within sqrt(EPSS) of the zero, eps stationary
+there), a difference of AUTO-07p's, whose search asks the corrector to reach EPSS of the zero and gives the point up where it cannot
+(docs/auto07p-findings.md 11; not run on this model: no AUTO-07p claim is made here). Finite differences at tolerance 1e-12 lose
+ns_up's first step (no convergence at point 2), an unrelated limit of differenced Jacobians at that tolerance.

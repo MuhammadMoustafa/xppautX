@@ -1,0 +1,94 @@
+{
+  "model": "tools/models/forced_predator_prey.odex",
+  "reason": "W898 (#980): forced_pp_ns (the periodically forced predator-prey model of Kuznetsov, Muratori and Rinaldi 1992, tools/models/forced_predator_prey.odex) at the tolerances of the comparison's converged run (paper/benchmarks/comparison/continuation.py tightened(): Newton tolerances 1e-10, special-point tolerance 1e-8, steps a tenth as long), ns_up only. The torus curve's equations are singular at the 1:2 resonance (theta = pi), where the corrector's increments stop falling at a floor above the Newton tolerance, so the search for the branch point (BP) and the R2 there lost both (the converged exact run lost them since W832's exact Jacobian, and no run of this tolerance found them by more than luck): ours takes the last point the corrector converged on within the square root of the tolerance of the zero, where the curve's parameters, stationary in theta at pi, are within the tolerance of it. The BP is the torus system's own crossing with the period-doubling curve, a branch point of the 6 x 7 Jacobian of the Neimark-Sacker system (rank 5 at the R2), not of the cycles; the R2 is a double -1 of the Poincare map (docs/studies/w898_torus_bp_check.py, docs/studies/w585_torus_r2_check.py).",
+  "parameters": {
+    "b0": 0.338,
+    "eps": 0.5
+  },
+  "initial_conditions": {
+    "x": 0.338,
+    "y": 0.223756,
+    "u": 0.0,
+    "v": 0.0
+  },
+  "runs": [
+    {
+      "name": "steady",
+      "kind": "equilibrium",
+      "start": {
+        "state": "current"
+      },
+      "parameter": "m",
+      "autox": {
+        "step.initial": 0.001,
+        "step.min": 1.0000000000000002e-06,
+        "step.max": 0.002,
+        "limits.steps": 1000,
+        "output.every": 50,
+        "limits.parameter_min": -0.2,
+        "limits.parameter_max": 1,
+        "mesh.intervals": 15,
+        "mesh.collocation_points": 4,
+        "newton.parameter_tolerance": 9.999999999999999e-11,
+        "newton.state_tolerance": 9.999999999999999e-11,
+        "newton.special_point_tolerance": 1e-08,
+        "max_branch_switches": 0
+      }
+    },
+    {
+      "name": "cycles",
+      "kind": "periodic",
+      "start": {
+        "run": "steady",
+        "type": "HB",
+        "index": 1
+      },
+      "parameter": "m",
+      "autox": {
+        "step.initial": 0.001,
+        "step.min": 1.0000000000000002e-06,
+        "step.max": 0.001,
+        "limits.steps": 1500,
+        "output.every": 50,
+        "limits.parameter_min": -0.2,
+        "limits.parameter_max": 1,
+        "mesh.intervals": 40,
+        "mesh.collocation_points": 4,
+        "newton.parameter_tolerance": 9.999999999999999e-11,
+        "newton.state_tolerance": 9.999999999999999e-11,
+        "newton.special_point_tolerance": 1e-08,
+        "max_branch_switches": 0
+      }
+    },
+    {
+      "name": "ns_up",
+      "kind": "two_parameter",
+      "start": {
+        "run": "cycles",
+        "type": "TR",
+        "index": 1
+      },
+      "parameters": [
+        "eps",
+        "b0"
+      ],
+      "autox": {
+        "step.initial": 0.001,
+        "step.min": 1.0000000000000002e-06,
+        "step.max": 0.005,
+        "limits.steps": 1500,
+        "output.every": 50,
+        "limits.parameter_min": 0,
+        "limits.parameter_max": 2,
+        "mesh.intervals": 40,
+        "mesh.collocation_points": 4,
+        "newton.parameter_tolerance": 9.999999999999999e-11,
+        "newton.state_tolerance": 9.999999999999999e-11,
+        "newton.special_point_tolerance": 1e-08,
+        "max_branch_switches": 0
+      }
+    }
+  ],
+  "auto07p_skip": "a regression description of W898 (#980): forced_pp_ns' ns_up at the converged run's tolerances; the diagram baseline pins ours, and docs/auto-references.md compares AUTO-07p's labels on forced_pp_ns",
+  "xppaut_skip": "no XPPAUT 8.0 reference at these tolerances: XPPAUT 8.0 does not label strong resonances on a two-parameter cycle curve (docs/xppaut-findings.md finding 71), and forced_pp_ns holds its curve"
+}

@@ -346,15 +346,26 @@ double location_tolerance(const rap_type &rap) {
   return rap.epss * (1 + std::sqrt(std::abs(rap.ds * rap.dsmax)));
 }
 
+// W898 (#980): the same, for a zero where a torus curve's equations are singular (W405). The
+// corrector's increments there stop falling at a floor that rises as 1/distance^2 (forced_pp_ns' R2:
+// about 1e-8 relative at 2e-6 from theta = pi), so a corrector whose tolerance is below the floor
+// (the converged run's 1e-10) never converges within location_tolerance of the zero. The curve's
+// parameters are even in theta about 0 and pi (the same pair of multipliers at theta and 2*pi - theta),
+// so they are stationary at the zero: a point within the square root of the tolerance has them
+// within the tolerance. Two zeros there (the branch point and the resonance) are one point within it.
+double singular_zero_tolerance(const rap_type &rap) {
+  return std::sqrt(rap.epss) * (1 + std::sqrt(std::abs(rap.ds * rap.dsmax)));
+}
+
 // AUTO-07p LCSPAE ae.f90:679-698 / LCSPBV bvp.f90:1309-1329:
 // coincident bifurcations keep the first label, except that they override UZ.
 // A test that does not apply at either point brackets nothing (W419).
 bool location_sign_change(iap_type &iap, const rap_type &rap,
                           double q0, double &q1, double dstest,
-                          bool enabled, bool user_zero) {
+                          bool enabled, bool user_zero, double coincidence) {
   if (!autox_test_applies(q0) || !autox_test_applies(q1)) return false;
   if (iap.itp.kind != xpp::AutoxPointKind::Regular &&
-      std::abs(autox_hmach1 * q1 * dstest) < location_tolerance(rap) * std::abs(q0 - q1)) {
+      std::abs(autox_hmach1 * q1 * dstest) < coincidence * std::abs(q0 - q1)) {
     if (iap.itp.kind == xpp::AutoxPointKind::UserZero && enabled && !user_zero)
       iap.itp = {xpp::AutoxPointKind::Pending};
     q1 = 0;
@@ -460,7 +471,9 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
   double q1 = evaluate(chng);
   const std::ptrdiff_t ntot = iap.ntot;
   const double q1_measured = q1;
-  if (!location_sign_change(iap, rap, q0, q1, dstest, chng, user_zero)) {
+  const bool singular = torus_singular();
+  if (!location_sign_change(iap, rap, q0, q1, dstest, chng, user_zero,
+                            singular ? singular_zero_tolerance(rap) : location_tolerance(rap))) {
     q = q1;
     if (torus_resonance && deferred_resonance(iap, q1_measured, q1)) {
       sample.after_branch_point = true;
@@ -489,7 +502,12 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
   }
 
   auto saved = snapshot();
-  const bool singular = torus_singular();
+  // the last converged trial of a search at a singular zero (W898)
+  struct Nearest {
+    decltype(snapshot()) state;
+    double q0, q1, s0, s1, dstest, distance;
+  };
+  std::optional<Nearest> nearest;
   const char *why = nullptr; /* why the point was given up; null: ITMX */
   std::ptrdiff_t iterations = 0;
   double rds, s;
@@ -564,6 +582,8 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
     }
     /*        Use Mueller's method with bracketing for subsequent steps */
     mueller_root(&q0, &q1, &q, &s0, &s1, &s, &rds);
+    // rds is now the distance this point still is from the zero: kept with the point's state (W898)
+    if (singular) nearest.emplace(Nearest{snapshot(), q0, q1, s0, s1, dstest, std::abs(rds)});
     if (!more) break;
   }
   std::string refused;
@@ -592,6 +612,21 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
       dstest = s;
     }
     converged = !why && !cancelled;
+  }
+  // W898: a singular zero's next trial the corrector cannot converge on (see singular_zero_tolerance) leaves the
+  // search at its last converged point, when that is within the zero's reach
+  if (why && !cancelled && nearest && nearest->distance < singular_zero_tolerance(rap)) {
+    nearest->state.restore(iap, rap);
+    q0 = nearest->q0;
+    q1 = nearest->q1;
+    s0 = nearest->s0;
+    s1 = nearest->s1;
+    dstest = nearest->dstest;
+    q = q1;
+    why = nullptr;
+    stepped = converged = true;
+    xpp::format_append(iap.run->diagnostics_text, " ==> Location of special point :  Corrector limit at a singular zero, {:11.3E} short of it\n",
+                       nearest->distance);
   }
   // W588 (#653): a zero the coincidence rule put at the stored point (deferred_resonance), which the search cannot
   // reach where the torus equations are singular, is taken at that point, as at_start takes a singular zero at a

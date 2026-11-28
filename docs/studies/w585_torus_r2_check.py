@@ -30,6 +30,8 @@ NS_START = (0.5, 0.338)  # (eps, b0) where the curve's cycle is first found (w57
 NS_RUNS = {  # the cycles' TR m (forced_pp_ns.diagram.csv; the converged run's) and the run's (eps, b0) of the BP and the R2
     'description': (0.3175425693891668, {'BP': (0.5966569359300297, 0.3401301118010629), 'R2': (0.5966569357319971, 0.3401301118437829)}),
     'converged run': (0.3175445941520383, {'BP': (0.5966550380083478, 0.3401301104196885), 'R2': (0.5966550330471185, 0.34013011202135257)}),
+    # W898 (#980): tests/autox/forced_pp_ns_converged.diagram.csv, the converged run's tolerances with the finite-difference Jacobian
+    'W898 baseline': (0.3175445938725704, {'BP': (0.59665503416177, 0.3401301117557122), 'R2': (0.59665503407156, 0.34013011178422)}),
 }
 RES_MU, RES_G = 0.5000000059882198, 1.0  # the cycles' TR (res_cycles.diagram.csv), the model's g
 RES = {'BP': (-0.5000000059886828, -7.040083787120241e-20), 'R1': (-0.50000000598855, -2.1644556564622926e-20)}  # (c, b)
