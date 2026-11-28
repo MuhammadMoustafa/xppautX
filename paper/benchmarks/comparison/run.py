@@ -32,6 +32,8 @@ W890 (#972): so is a row during which the fastest pinned core's clock stayed und
 throttle counters unchanged, about once in 100-200 four-thread repetitions, a firmware limit outside xppautX.
 W893 (#975): --accept STUDY/UNIT=CARD names a unit slower by a measured trade-off (the maintainer, 2026-11-21: a change made to
 speed up other workloads is not undone): its verdict is noted, it is not counted slower and pass 2 still runs.
+W894 (#976): --accept STUDY/UNIT:RUN=CARD accepts only the slower rows of one run of the unit (a short first run's model compile);
+a slower row of any other run still stops the series.
 
 W830: a unit's verdict also compares each xppautX row with the same row of every other program in its attempt (XPPAUT, AUTO-07p,
 Python: W617's own times, never rerun). A row behind another program is reported (run.log, done.json's `against` and `behind`,
@@ -403,6 +405,15 @@ def restart_after_stop(a, binaries):
     note(a, 'restart: the series stopped at a slower unit (%s); it runs again, and so does any unit whose binaries changed' % ', '.join(slower))
 
 
+def accepted(a, study, unit, verdict):
+    # The cards that accept a slower unit (W893: the whole unit; W894: one run's rows, every slower row's run named), or None.
+    whole = a.accept.get('%s/%s' % (study, unit))
+    if whole:
+        return whole
+    runs = {'%s/%s:%s' % (study, unit, r['workload'].rsplit('/', 1)[-1]) for r in verdict['rows'] if r['verdict'] == 'slower'}
+    return ', '.join(sorted({a.accept[k] for k in runs})) if runs and runs <= a.accept.keys() else None
+
+
 def run_pass(run, units, quick, slower, behind, failed, disturbed):
     # One pass over (study, unit) in order, each unit once, its verdict noted as it comes. A slower unit ends the pass unless
     # --keep-going; a failed unit goes on to the next unless --stop-on-failure; a disturbed unit (W829, disturbed again after its
@@ -431,8 +442,9 @@ def run_pass(run, units, quick, slower, behind, failed, disturbed):
             note(a, line)
         if verdict['behind'] and '%s/%s' % (study, unit) not in behind:  # pass 1 and pass 2 may both judge a unit
             behind.append('%s/%s' % (study, unit))
-        if verdict['verdict'] == 'slower' and '%s/%s' % (study, unit) in a.accept:
-            note(a, '%s %s/%s: slower, accepted: %s' % (label, study, unit, a.accept['%s/%s' % (study, unit)]))
+        cards = accepted(a, study, unit, verdict) if verdict['verdict'] == 'slower' else None
+        if cards:
+            note(a, '%s %s/%s: slower, accepted: %s' % (label, study, unit, cards))
         elif verdict['verdict'] == 'slower':
             slower.append('%s/%s' % (study, unit))
             if not a.keep_going:
@@ -449,9 +461,9 @@ def main():
     p.add_argument('--study', choices=STUDIES, action='append', help='run only these studies, in settled order')
     p.add_argument('--stop-on-failure', action='store_true', help='stop at the first failed unit')
     p.add_argument('--keep-going', action='store_true', help='go on past a unit slower than its reference (W818; a slower unit still ends pass 1, so pass 2 does not run)')
-    p.add_argument('--accept', action='append', default=[], metavar='STUDY/UNIT=CARD',
+    p.add_argument('--accept', action='append', default=[], metavar='STUDY/UNIT[:RUN]=CARD',
                    help='a unit whose slower verdict is an accepted trade-off, measured on CARD (the maintainer, 2026-11-21: a change made to speed up other\n'
-                        'workloads is not undone): judged and noted, it stops nothing and lets pass 2 run')
+                        'workloads is not undone): judged and noted, it stops nothing and lets pass 2 run; with :RUN only that run\'s slower rows are accepted (W894)')
     p.add_argument('--reuse', type=Path, help='an earlier results folder (it may be unfinished: a failed attempt supplies its rows, an interrupted one none, W827): a unit of it that has no attempt here supplies its rows whose program, measurement code and inputs are unchanged, so they are imported, not run again')
     p.add_argument('--plan', action='store_true', help='only plan: for every unit, what its earlier attempt supplies and what would run; no timing, nothing run (W802: a plan that would run a row of XPPAUT, AUTO-07p or Python also stops, listing it)')
     p.add_argument('--check', action='store_true')
@@ -460,7 +472,7 @@ def main():
     a = p.parse_args()
     a.out = a.out.resolve()
     if any('=' not in x for x in a.accept):
-        p.error('--accept takes STUDY/UNIT=CARD: the card that measured the trade-off')
+        p.error('--accept takes STUDY/UNIT[:RUN]=CARD: the card that measured the trade-off')
     a.accept = dict(x.split('=', 1) for x in a.accept)
     a.out.mkdir(parents=True, exist_ok=True)
     run = Run(a)
