@@ -155,12 +155,12 @@ function runningVersion(about: AboutLine[]): {first: string; found: RegExpExecAr
   return {first, found: /^xppautX (v\d+\.\d+\.\d+)(-[0-9A-Za-z.]+?)?(?:-\d+-g[0-9a-f]+)?$/.exec(first)};
 }
 
-/* whether version (a tag without its v) is newer than the running program's, by the same SemVer precedence the check uses */
+/* whether version (a tag without its v) is newer than the running program's, by the same SemVer precedence the check uses;
+   throws when either is not a release version (the caller says so) */
 export function newerThanRunning(about: AboutLine[], version: string): boolean {
-  const {found} = runningVersion(about);
-  if (!found) return false;
-  try { return compare(parseVersion(`v${version}`), parseVersion(found[1] + (found[2] ?? ''))) > 0; }
-  catch { return false; }
+  const {first, found} = runningVersion(about);
+  if (!found) throw new Error(`the running version “${first}” is not a release version`);
+  return compare(parseVersion(`v${version}`), parseVersion(found[1] + (found[2] ?? ''))) > 0;
 }
 
 /* suffix: hello.update.asset_suffix, the end of the name of the release file that fits this installation ("": none does) */

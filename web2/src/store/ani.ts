@@ -5,6 +5,7 @@
    view shows is the drawn frame's `pos`; `pos` here is where the core's
    next step starts (after Go ends it is back at 0 while the last frame
    stays on screen, as in XPP). Pure: no DOM, no I/O, no timers. */
+import {clamp} from '../numbers';
 import {decodePrims, type AniPrim} from '../ani/frame';
 import type {AniFrameEvent, AniStateEvent} from '../protocol/types';
 
@@ -88,5 +89,5 @@ export function reduceAni(state: AniState, action: AniAction): AniState {
     at the end of Go is not the frame shown) */
 export function stepTarget(state: AniState, n: number): number {
   const from = state.frame?.pos ?? state.pos;
-  return Math.max(0, Math.min(Math.max(0, state.rows - 1), from + n));
+  return clamp(from + n, 0, Math.max(0, state.rows - 1));
 }

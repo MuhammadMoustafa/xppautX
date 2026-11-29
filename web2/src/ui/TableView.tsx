@@ -15,6 +15,7 @@
    panel is narrow (a container query, css/panels.css) Rows and Columns are
    two menus. Find and Replace prompt through the ordinary `ask`. Load data
    and one Export menu (ExportMenu.tsx, the plot's too), are in the header. */
+import {clamp} from '../numbers';
 import {openPanel} from './hotkeys';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {useFocusBackOnClose} from './focusBack';
@@ -140,7 +141,7 @@ export function TableView() {
   };
 
   const move = (row: number) => {
-    const clamped = Math.max(0, Math.min(rows > 0 ? rows - 1 : 0, row));
+    const clamped = clamp(row, 0, rows > 0 ? rows - 1 : 0);
     session.selectTableRow(clamped);
     scrollToRow(clamped);
   };

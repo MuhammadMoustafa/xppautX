@@ -1,6 +1,7 @@
 /* The bar between the two groups of the split view (W720): drag it, or use the arrow keys, Home and End, to set the first group's share of
    the main area. The tracks follow the pointer at once (ui/split.ts setSplitTracks); the share goes to the core on release
    (window.set_split_share), and a key sends at each press. The core's range is the bar's: neither group goes below it. */
+import {clamp} from '../numbers';
 import {useSession} from './context';
 import {setSplitTracks, useShareRange, type SplitView} from './split';
 
@@ -11,7 +12,7 @@ export function GroupSplitter({split}: {split: SplitView}) {
   const session = useSession();
   const {min, max} = useShareRange();
   const horizontal = split.direction === 'down'; /* the groups are stacked: the bar is horizontal and moves up and down */
-  const clamp = (share: number) => Math.min(max, Math.max(min, share));
+  const inRange = (share: number) => clamp(share, min, max);
   const onPointerDown = (e: PointerEvent) => {
     const bar = e.currentTarget as HTMLElement, area = bar.parentElement;
     if (!area || e.button !== 0) return;
@@ -19,7 +20,7 @@ export function GroupSplitter({split}: {split: SplitView}) {
     const box = area.getBoundingClientRect();
     let share = split.share;
     const move = (m: PointerEvent) => {
-      share = clamp(horizontal ? (m.clientY - box.top) / box.height : (m.clientX - box.left) / box.width);
+      share = inRange(horizontal ? (m.clientY - box.top) / box.height : (m.clientX - box.left) / box.width);
       setSplitTracks(share);
     };
     const stop = () => {
@@ -43,7 +44,7 @@ export function GroupSplitter({split}: {split: SplitView}) {
     if (next === null) return;
     e.preventDefault();
     e.stopPropagation(); /* not an XPP hotkey */
-    session.setSplitShare(clamp(next));
+    session.setSplitShare(inRange(next));
   };
   return <div class="group-splitter" role="separator" tabIndex={0} aria-orientation={horizontal ? 'horizontal' : 'vertical'}
     aria-label="Size of the first group" aria-valuemin={Math.round(min * 100)} aria-valuemax={Math.round(max * 100)}

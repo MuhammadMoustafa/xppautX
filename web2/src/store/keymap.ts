@@ -4,6 +4,7 @@
    dispatcher (ui/hotkeys.ts), the editor and the toolbar, and turns each edit the user makes into the
    differences a `set` sends: all of them pure functions of the keymap the core last sent, so the page
    keeps no second copy of the user's settings. Pure: no DOM, no I/O. */
+import {clamp} from '../numbers';
 import type {CommandRow} from '../protocol/kinds';
 import type {KeymapInfo, Pin, UserKeymap} from '../protocol/types';
 
@@ -238,7 +239,7 @@ export function movePinned(pinned: readonly Pin[], name: string, to: number): Pi
   const from = pinned.findIndex(p => p.name === name);
   if (from < 0) return pinned.slice();
   const rest = pinned.filter(p => p.name !== name);
-  rest.splice(Math.max(0, Math.min(to, rest.length)), 0, pinned[from]);
+  rest.splice(clamp(to, 0, rest.length), 0, pinned[from]);
   return rest;
 }
 
@@ -250,7 +251,7 @@ export function replacePin(pinned: readonly Pin[], name: string, pin: Pin | null
 /** `steps` with step `from` moved to position `to` */
 export function moveStep(steps: readonly string[], from: number, to: number): string[] {
   const rest = steps.filter((_, i) => i !== from);
-  rest.splice(Math.max(0, Math.min(to, rest.length)), 0, steps[from]);
+  rest.splice(clamp(to, 0, rest.length), 0, steps[from]);
   return rest;
 }
 

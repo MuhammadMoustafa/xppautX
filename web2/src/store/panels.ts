@@ -1,6 +1,8 @@
 /* The Values panel (a right column from 48rem, a sheet below that) can be collapsed
    and resized by its inner edge. Kept in settings.json (session.setPage, the page group). */
 
+import {clamp} from '../numbers';
+
 /** sizes in CSS px; null is the stylesheet's default size */
 export interface Panels {
   dockHidden: boolean;
@@ -25,6 +27,6 @@ export const SPLITTER_STEP = 16;
 /** the limits of `size` in a window of `room` px along the panel's axis */
 export function panelRange(size: PanelSize, room: number): {min: number; max: number} {
   const l = PANEL_LIMITS[size];
-  return {min: l.min, max: Math.max(l.min, Math.min(l.max, Math.floor(room * l.share)))};
+  return {min: l.min, max: clamp(Math.floor(room * l.share), l.min, l.max)};
 }
 

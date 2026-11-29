@@ -3,6 +3,7 @@
    model's `interface.sliders` presets start the list; the Add slider dialog
    (SliderDialog.tsx) appends or edits one, picking the parameter or
    variable from a searchable list and option Min, Max and Step. Pure. */
+import {clamp} from '../numbers';
 import {fieldError, NUMBER} from './fieldKinds';
 
 export interface SliderDef {
@@ -55,7 +56,7 @@ export const RANGE_STEPS = 1000;
 
 /** the track position of value v, clamped to it */
 export function toPosition(v: number, r: {lo: number; hi: number}): number {
-  return Math.max(0, Math.min(RANGE_STEPS, Math.round(RANGE_STEPS * (v - r.lo) / (r.hi - r.lo))));
+  return clamp(Math.round(RANGE_STEPS * (v - r.lo) / (r.hi - r.lo)), 0, RANGE_STEPS);
 }
 
 export function fromPosition(pos: number, r: {lo: number; hi: number}): number {

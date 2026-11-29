@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {
-  answerName, baseName, initialFiles, keepBothName, matchesWild, onSent, safeName, uploadPlan,
+  answerName, baseName, initialFiles, keepBothName, matchesWild, onSent, safeName, splitExt, uploadPlan,
 } from '../src/store/files';
 import type {AskEvent} from '../src/protocol/types';
 import {nativeFileRequest, pickStem, releaseFolder, wildExtensions} from '../src/pickers';
@@ -25,6 +25,10 @@ test('baseName takes either separator', () => {
 });
 
 test('Keep both picks the first free name-N.ext', () => {
+  assert.deepEqual(splitExt('fig1.csv'), {stem: 'fig1', ext: '.csv'});
+  assert.deepEqual(splitExt('a.b.c'), {stem: 'a.b', ext: '.c'});
+  assert.deepEqual(splitExt('.profile'), {stem: '.profile', ext: ''});
+  assert.deepEqual(splitExt('README'), {stem: 'README', ext: ''});
   assert.equal(keepBothName('lecar.set', ['lecar.set']), 'lecar-2.set');
   assert.equal(keepBothName('lecar.set', ['lecar.set', 'lecar-2.set']), 'lecar-3.set');
   assert.equal(keepBothName('table', ['table']), 'table-2');

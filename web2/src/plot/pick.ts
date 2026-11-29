@@ -12,6 +12,7 @@
    Enter        pick the point; for a box or line, fix the first corner,
                 then the second
    Escape       cancel (a drag: end) */
+import {clamp} from '../numbers';
 import type {AskEvent, View} from '../protocol/types';
 import type {Ranges} from './viewmath';
 
@@ -65,7 +66,6 @@ export function startPick(prev: PickState | null, ask: AskEvent, mode: PickMode)
   return {mode, win: ask.win!, ask: ask.id, cursor: same ? prev.cursor : CENTRE, anchor: null, waiting: false};
 }
 
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** where an arrow key moves a position; null for any other key */
 export function arrowStep(key: string, shift: boolean): {dx: number; dy: number} | null {
@@ -80,7 +80,7 @@ export function arrowStep(key: string, shift: boolean): {dx: number; dy: number}
 }
 
 export function moved(f: Frac, dx: number, dy: number): Frac {
-  return {fx: clamp01(f.fx + dx), fy: clamp01(f.fy + dy)};
+  return {fx: clamp(f.fx + dx, 0, 1), fy: clamp(f.fy + dy, 0, 1)};
 }
 
 /** one pointer event of a drag, at a position of the area */

@@ -120,6 +120,13 @@ export function baseName(path: string): string {
   return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 }
 
+/** a file name split at its last dot: the stem, and the extension with its dot ('' when there is none; a dot first, as in
+    `.profile`, starts no extension). The one rule for a name's stem and extension. */
+export function splitExt(name: string): {stem: string; ext: string} {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? {stem: name.slice(0, dot), ext: name.slice(dot)} : {stem: name, ext: ''};
+}
+
 /** the rule of core/xpp_files.cpp xpp_files_name_ok, so the page never sends a name the core refuses */
 export function safeName(name: string): boolean {
   if (!name || name.length > 255 || name.startsWith('.') || name.startsWith(' ') || name.includes('..')) return false;
@@ -132,8 +139,7 @@ export function safeName(name: string): boolean {
 /** name-2.ext, name-3.ext, ...: the first one the folder does not have */
 export function keepBothName(name: string, taken: Iterable<string>): string {
   const have = new Set(taken);
-  const dot = name.lastIndexOf('.');
-  const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+  const {stem, ext} = splitExt(name);
   for (let i = 2; ; i++) {
     const n = `${stem}-${i}${ext}`;
     if (!have.has(n)) return n;

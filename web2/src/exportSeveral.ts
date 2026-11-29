@@ -7,7 +7,7 @@ import {choiceItems} from './ui/navigation';
 import type {Command} from './protocol/types';
 import {stepCommand} from './batch';
 import {choiceLabel} from './store/fieldKinds';
-import {baseName, safeName} from './store/files';
+import {baseName, safeName, splitExt} from './store/files';
 import {unavailableReason} from './ui/navigation';
 
 /** the batch's title (store/batch.ts): what the status bar and Messages call it, and how the window knows the batch is its own */
@@ -56,7 +56,7 @@ export function exportRows(rows: CommandRow[], separator: string, outputNames: R
       const outputKey = value === null ? id : `${id}.${value}`;
       const file = outputNames[outputKey];
       if (!file) return [];
-      return [{key: `${id}|${value ?? ''}`, cmd: id, args, label: value === null ? file.slice(file.lastIndexOf('.') + 1) : choiceLabel(value), outputKey, file}];
+      return [{key: `${id}|${value ?? ''}`, cmd: id, args, label: value === null ? (splitExt(file).ext.slice(1) || file) : choiceLabel(value), outputKey, file}];
     });
     return [{id, label: row.label, reason, items}];
   });
@@ -85,8 +85,7 @@ export function defaultFileName(rows: CommandRow[], outputNames: Record<string, 
 export function typedStem(path: string): {stem: string} | {error: string} {
   const base = baseName(path);
   if (!base) return {error: 'no name was written'};
-  const dot = base.lastIndexOf('.');
-  const stem = dot > 0 ? base.slice(0, dot) : base;
+  const {stem} = splitExt(base);
   return safeName(stem) ? {stem} : {error: `“${stem}” is not a plain file name`};
 }
 

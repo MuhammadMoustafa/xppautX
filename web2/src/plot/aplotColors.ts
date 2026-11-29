@@ -2,6 +2,7 @@
    sends with each `aplot` event as its 256 colors (`ramp`, from the low end to the high one), by the core's own
    rule (core/colormap.h ramp_color): the fraction of zmin to zmax a value is picks the ramp's color at
    floor(fraction * 256), clamped to the ends. Pure: no DOM. */
+import {clamp} from '../numbers';
 import type {CoreColor} from './colors';
 
 /** a cell not on the grid, or whose value is off the stored rows/columns (NaN), or when zmax is not above zmin */
@@ -9,7 +10,7 @@ export const BLANK_COLOR = '#8888884d';
 
 /** the ramp's color at `fraction` of its length (clamped; NaN is the low end) */
 export function rampColor(ramp: readonly CoreColor[], fraction: number): CoreColor {
-  const f = Number.isNaN(fraction) ? 0 : Math.min(1, Math.max(0, fraction));
+  const f = Number.isNaN(fraction) ? 0 : clamp(fraction, 0, 1);
   return ramp[Math.min(ramp.length - 1, Math.floor(f * ramp.length))];
 }
 

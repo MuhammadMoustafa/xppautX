@@ -5,6 +5,7 @@
    equilibrium symbols: a circle stable, a box unstable, a triangle a
    saddle; its six markers), at a size in pixels rather than a fraction of
    the axes, so they stay readable at any zoom. Pure: no DOM. */
+import {clamp} from '../numbers';
 import {traceLine, tracePoints, type PixelFrame} from './decimate';
 import type {CoreColor} from './colors';
 import {addMarker, drawsLine, drawsPoints, markerRadius} from './linestyle';
@@ -128,7 +129,7 @@ export function traceCurve(xs: Float32Array, ys: Float32Array, style: LineStyle,
 export const TEXT_PX = [10, 12, 14, 18, 24];
 
 export function textPx(size: number): number {
-  return TEXT_PX[Math.max(0, Math.min(4, Math.round(size)))];
+  return TEXT_PX[clamp(Math.round(size), 0, 4)];
 }
 
 /** the CSS font style and weight each text style is drawn with, by its name (core/text_style.h) */

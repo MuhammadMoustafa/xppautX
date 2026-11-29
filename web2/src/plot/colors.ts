@@ -3,6 +3,7 @@
    curve, a mark, a nullcline or a text arrives in that form. It is drawn as it is, except on the dark theme,
    where a color too dark to read against the background is lightened (cssColor); the foreground by the
    theme (--fg); the pickers give back the color as given (splitColor, joinColor). */
+import {clamp} from '../numbers';
 import type {CoreColor} from '../protocol/types';
 import {cssVar, darkTheme} from './css';
 
@@ -48,7 +49,7 @@ export function splitColor(c: CoreColor): {hex: string; alpha: number} {
 
 /** a picker's `#rrggbb` and alpha as the core's color text (`#rrggbbaa` only when not opaque) */
 export function joinColor(hex: string, alpha: number): CoreColor {
-  const a = Math.max(0, Math.min(255, Math.round(alpha)));
+  const a = clamp(Math.round(alpha), 0, 255);
   return hex.toLowerCase() + (a === 255 ? '' : a.toString(16).padStart(2, '0'));
 }
 
@@ -94,7 +95,7 @@ const FUNCTION = /^(rgba?|hsla?)\(\s*([^)]*)\)$/i;
 /** the channel and alpha separators CSS allows: commas, spaces, a slash before alpha */
 const SEPARATORS = /[\s,/]+/;
 
-const channel = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0');
+const channel = (n: number) => Math.round(clamp(n, 0, 255)).toString(16).padStart(2, '0');
 
 /** One CSS color as the `#rrggbb` an <input type=color> takes, or null when it is not one this
     parses (a named color: pass `resolve`, the browser's own conversion, which only the page has).

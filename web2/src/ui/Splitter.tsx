@@ -1,5 +1,6 @@
 /* The draggable inner edge of a side panel (W226): a separator that resizes the panel it controls by
    pointer or arrow keys, within store/panels.ts's limits. */
+import {clamp} from '../numbers';
 import {useEffect, useState} from 'preact/hooks';
 import {PANEL_LIMITS, panelRange, SPLITTER_STEP, type PanelSize} from '../store/panels';
 import {useSession, useStore} from './context';
@@ -23,7 +24,7 @@ export function Splitter({controls, size, className, growth}: Props) {
   const range = () => panelRange(size, window.innerWidth);
   const set = (px: number) => {
     const {min, max} = range();
-    session.store.dispatch({type: 'panels', panels: {[size]: Math.min(max, Math.max(min, Math.round(px)))}});
+    session.store.dispatch({type: 'panels', panels: {[size]: clamp(Math.round(px), min, max)}});
   };
   /* the size on screen, whatever set it: the stored one, the stylesheet's default or the window's limit */
   useEffect(() => {
@@ -65,6 +66,6 @@ export function Splitter({controls, size, className, growth}: Props) {
   const {min, max} = range();
   return <div class={'splitter ' + className} role="separator" tabIndex={0} aria-orientation="vertical"
     aria-label={PANEL_LIMITS[size].label} aria-controls={controls}
-    aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.min(max, Math.max(min, now))}
+    aria-valuemin={min} aria-valuemax={max} aria-valuenow={clamp(now, min, max)}
     onPointerDown={onPointerDown} onKeyDown={onKeyDown} />;
 }

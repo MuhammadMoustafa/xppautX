@@ -8,6 +8,7 @@
 
    While the plot has the focus these keys are its own; every other key
    is left to the XPP hotkeys. Escape goes on to XPP when there is no readout. */
+import {clamp} from '../numbers';
 import {panBy, zoomAbout, type Ranges} from './viewmath';
 
 export const PLOT_KEYS_HELP =
@@ -53,15 +54,14 @@ export function plotKey(key: string, ctx: KeyContext): KeyResult {
   const curve = ctx.hover ? ctx.hover.curve : first!;
   if (curve < 0 || !(ctx.counts[curve] > 0)) return null;
   const last = ctx.counts[curve] - 1, at = ctx.hover?.index ?? -1;
-  const clamp = (i: number) => Math.max(0, Math.min(last, i));
   switch (key) {
-    case ']': return {hover: {curve, index: clamp(at + 1)}};
-    case '[': return {hover: {curve, index: clamp(at < 0 ? 0 : at - 1)}};
-    case 'PageDown': return {hover: {curve, index: clamp(at + 10)}};
-    case 'PageUp': return {hover: {curve, index: clamp(at < 0 ? 0 : at - 10)}};
+    case ']': return {hover: {curve, index: clamp(at + 1, 0, last)}};
+    case '[': return {hover: {curve, index: clamp(at < 0 ? 0 : at - 1, 0, last)}};
+    case 'PageDown': return {hover: {curve, index: clamp(at + 10, 0, last)}};
+    case 'PageUp': return {hover: {curve, index: clamp(at < 0 ? 0 : at - 10, 0, last)}};
     case '}': case '{': {
       const c = ctx.hover ? nextCurve(ctx.counts, curve, key === '}' ? 1 : -1) : curve;
-      return c < 0 ? null : {hover: {curve: c, index: Math.min(Math.max(at, 0), ctx.counts[c] - 1)}};
+      return c < 0 ? null : {hover: {curve: c, index: clamp(at, 0, ctx.counts[c] - 1)}};
     }
     case 'Home': return {hover: {curve, index: 0}};
     case 'End': return {hover: {curve, index: last}};

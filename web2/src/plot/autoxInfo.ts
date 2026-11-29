@@ -1,6 +1,7 @@
 /* autoX's info strip and stability circle (the `autoxinfo` event,
    docs/protocol.md) as what the autoX view shows: rows of the strip in
    words, and the circle's points placed and classified. Pure: no DOM. */
+import {clamp} from '../numbers';
 import type {AutoxInfo, AutoxStab, DiagramAxes} from '../store/diagram';
 import {axesNames} from './axisDialog';
 import {sixSig} from '../store/values';
@@ -69,7 +70,6 @@ export interface CirclePoint {
 }
 
 const EDGE = 1.95;
-const clamp = (v: number) => Math.max(-EDGE, Math.min(EDGE, v));
 
 /** whether autoX computed the circle's values for the point: it computes a
     steady state's eigenvalues and an orbit's multipliers from a run's
@@ -93,7 +93,7 @@ export function circlePoints(stab: AutoxStab): CirclePoint[] {
     const r = re ?? 0, m = im ?? 0;
     const e = stab.eig?.[i];
     return {
-      x: clamp(r), y: clamp(m), inside: Math.hypot(r, m) <= 1, trivial: i === trivialAt,
+      x: clamp(r, -EDGE, EDGE), y: clamp(m, -EDGE, EDGE), inside: Math.hypot(r, m) <= 1, trivial: i === trivialAt,
       text: stab.periodic ? complexText(re, im) : complexText(e ? e[0] : null, e ? e[1] : null),
     };
   });

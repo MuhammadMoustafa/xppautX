@@ -10,6 +10,7 @@
    (Find, Get, First, Last, ...) moves it there. No growing buffer: a
    scroll off the cached page asks again, like the classic browser
    (web/xpp-client.js). Pure: no DOM, no I/O, no timers. */
+import {clamp} from '../numbers';
 import type {DataEvent} from '../protocol/types';
 
 export interface DataRequest {
@@ -47,7 +48,7 @@ export function reduceTable(state: TableState, action: TableAction): TableState 
       return action.open === state.open ? state : {...state, open: action.open};
     case 'select': {
       const rows = state.page?.rows ?? 0;
-      const row = Math.max(0, Math.min(rows > 0 ? rows - 1 : 0, action.row));
+      const row = clamp(action.row, 0, rows > 0 ? rows - 1 : 0);
       return row === state.selected ? state : {...state, selected: row};
     }
     case 'event': {

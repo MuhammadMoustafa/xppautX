@@ -23,7 +23,8 @@ function pageId(): string {
 }
 
 /** a full queue answers 503 with the error event for the command (docs/protocol.md
-    "Commands during a command"): its text, which names the command; null for any other reply */
+    "Commands during a command"): its text, which names the command; null for any other reply. A refusal
+    whose body is plain text (403, 413, 400) is not JSON: it is no busy answer, and send shows that body itself. */
 function busyError(body: string): string | null {
   try {
     const ev = JSON.parse(body) as {ev?: unknown; error?: unknown};

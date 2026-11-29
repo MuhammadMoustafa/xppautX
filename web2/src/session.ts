@@ -529,7 +529,10 @@ export class Session {
       else this.store.dispatch({type: 'updateStage', stage: 'available'});
     } else if (ev.status === 'ok' && ev.result?.pending === true && typeof ev.result.version === 'string') {
       const version = ev.result.version;
-      if (newerThanRunning(this.store.getState().hello?.about ?? [], version))
+      let newer = false;
+      try { newer = newerThanRunning(this.store.getState().hello?.about ?? [], version); }
+      catch (e) { this.store.dispatch({type: 'note', text: `The downloaded update is dropped: ${e instanceof Error ? e.message : String(e)}`}); }
+      if (newer)
         this.store.dispatch({type: 'update', offer: {version, url: `${RELEASE_PREFIX}tag/v${version}`, asset: null, stage: 'install'}});
       else this.send({cmd: 'update.discard'});
     }
@@ -775,7 +778,7 @@ export class Session {
       return;
     }
     if (fields.key === 's') this.send({cmd: 'session.quit', save: true});
-    else if (fields.key === 'd' && !closeDesktopWindow()) this.send({cmd: 'session.quit', save: false});
+    else if (fields.key === 'd' && !closeDesktopWindow(reason => this.store.dispatch({type: 'note', text: `The window did not close: ${reason}`}))) this.send({cmd: 'session.quit', save: false});
   }
 
   /* ---- plot modes: mouse, rubber and drag asks (plot/pick.ts, docs/ui-v2.md T4) ---- */

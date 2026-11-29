@@ -6,6 +6,7 @@
    In a plot mode (a mouse, rubber or drag ask: pick.ts) a press, a drag and
    the release of the left button or of one finger go to the mode instead,
    ahead of all of the above; hovering still names points. */
+import {clamp} from '../numbers';
 import type {Frac, PickMode} from './pick';
 import {panBy, zoomAbout, type Ranges} from './viewmath';
 
@@ -44,8 +45,8 @@ export function attachGestures(chart: GestureChart, area: HTMLElement, sink: Hov
     return {x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height};
   };
   const frac = (e: {clientX: number; clientY: number}): Frac => {
-    const p = local(e), clamp = (v: number) => Math.max(0, Math.min(1, v));
-    return {fx: clamp(p.x / p.w), fy: clamp(p.y / p.h)};
+    const p = local(e);
+    return {fx: clamp(p.x / p.w, 0, 1), fy: clamp(p.y / p.h, 0, 1)};
   };
 
   /* plot modes, in the capture phase: before uPlot's box, the pan and the

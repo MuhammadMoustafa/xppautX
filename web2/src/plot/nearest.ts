@@ -1,6 +1,7 @@
 /* The point under the mouse: the plotted point nearest to it in screen
    distance, over every visible curve. Pure; a linear scan, which is fast
    enough for the sizes XPP stores (a grid index can replace it later). */
+import {clamp} from '../numbers';
 import {drawsLine} from './linestyle';
 import type {CurveData} from './model';
 
@@ -20,7 +21,7 @@ export interface Nearest {
 /** Squared distance from the origin to a finite line segment in screen pixels. */
 export function segmentDistance2(ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
-  const t = length ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length)) : 0;
+  const t = length ? clamp(-(ax * dx + ay * dy) / length, 0, 1) : 0;
   return (ax + t * dx) ** 2 + (ay + t * dy) ** 2;
 }
 

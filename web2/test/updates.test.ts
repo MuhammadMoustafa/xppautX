@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {checkUpdates, RELEASE_PREFIX, RELEASE_API, RELEASES_API, UpdateError} from '../src/help/updates';
+import {checkUpdates, newerThanRunning, RELEASE_PREFIX, RELEASE_API, RELEASES_API, UpdateError} from '../src/help/updates';
 const about = (version: string) => [[{text: version}]];
 
 test('updates compare numeric semver components and validate untrusted fields', async () => {
@@ -159,4 +159,10 @@ test('W622: the release file that fits the installation is taken from the newest
     answer(file('other-v0.2.0-linux-x64.tar.gz'));
     assert.equal((await checkUpdates(about('xppautX v0.1.0'), '-linux-x64.tar.gz')).asset, undefined, 'a name that is not ours');
   } finally { globalThis.fetch = original; }
+});
+
+test('newerThanRunning says why it cannot compare, instead of answering no', () => {
+  assert.equal(newerThanRunning(about('xppautX v0.1.0'), '0.2.0'), true);
+  assert.throws(() => newerThanRunning(about('xppautX dev'), '0.2.0'), /not a release version/);
+  assert.throws(() => newerThanRunning(about('xppautX v0.1.0'), 'bogus'), /invalid release version/);
 });

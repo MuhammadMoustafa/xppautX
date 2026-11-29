@@ -19,6 +19,7 @@
    (loaded from a file) a periodic branch whose first point lies at a Hopf
    label's parameter (within a small part of the axes' width) and whose
    max..min spans the label's value is taken to start there. */
+import {clamp} from '../numbers';
 import {hasLivePoints, KIND_CALCS, type DiagramAxes, type DiagramLabel, type DiagramPoints} from '../store/diagram';
 import type {Range} from '../store/state';
 import type {CoreColor} from '../protocol/types';
@@ -197,7 +198,7 @@ export function buildDiagramModel(p: DiagramPoints, labels: DiagramLabel[], axes
   hideBefore = 0): DiagramModel {
   const n = p.x.length;
   /* Clear (T21): the points before `hideBefore` are earlier branches, left out */
-  const first = Math.max(0, Math.min(hideBefore, n));
+  const first = clamp(hideBefore, 0, n);
   const span = axes && axes.xmax > axes.xmin && axes.ymax > axes.ymin
     ? {x: axes.xmax - axes.xmin, y: axes.ymax - axes.ymin} : {x: extent(p.x), y: extent(p.y)};
   const curves: DiagramCurve[] = [], hopf: DiagramModel['hopf'] = [];

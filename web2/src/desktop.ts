@@ -21,10 +21,11 @@ export function installDesktopHooks(session: Session): void {
     core/xpp_window.cpp, W110): the leave question's Don't save there. The
     window then sends the core the plain quit, and ends the process even
     when a computation never reaches a checkpoint. False in a browser, which
-    has no such window. */
-export function closeDesktopWindow(): boolean {
+    has no such window. A close the window refuses is passed to onFailed with its reason. */
+export function closeDesktopWindow(onFailed: (reason: string) => void): boolean {
   if (!inDesktopWindow()) return false;
-  void (globalThis as unknown as {__xppCloseWindow: () => Promise<unknown>}).__xppCloseWindow().catch(() => undefined);
+  void (globalThis as unknown as {__xppCloseWindow: () => Promise<unknown>}).__xppCloseWindow()
+    .catch((e: unknown) => onFailed(e instanceof Error ? e.message : String(e)));
   return true;
 }
 

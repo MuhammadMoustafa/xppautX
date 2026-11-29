@@ -2,6 +2,7 @@
    primitives as sent, decoded; where the dimension box sits on a canvas of
    any size; and the mapping of a unit point (u, v: y up) to it. Pure: no
    DOM, unit-tested in Node (test/ani.test.ts). */
+import {clamp} from '../numbers';
 import type {AniColor, AniPrimWire, LineStyle} from '../protocol/types';
 
 export type AniPrim =
@@ -94,7 +95,7 @@ export function fromCanvas(box: Box, x: number, y: number): [number, number] {
     and shrink with the picture's area, within a half and four times */
 export function penScale(box: Box, w: number, h: number): number {
   if (!(w > 0 && h > 0) || !(box.w > 0 && box.h > 0)) return 1;
-  return Math.min(4, Math.max(0.5, Math.sqrt((box.w * box.h) / (w * h))));
+  return clamp(Math.sqrt((box.w * box.h) / (w * h)), 0.5, 4);
 }
 
 /** a line of width 0 is X11's thin line: one pixel */
@@ -106,7 +107,7 @@ export function lineWidth(width: number, scale: number): number {
 const TEXT_SIZES = [8, 10, 12, 14, 18];
 
 export function scaledTextPx(size: number, scale: number): number {
-  return TEXT_SIZES[Math.max(0, Math.min(4, Math.round(size)))] * scale;
+  return TEXT_SIZES[clamp(Math.round(size), 0, 4)] * scale;
 }
 
 /** a circle's radius on the canvas: the mean of its radius along x and along y, as XPP draws it */

@@ -10,6 +10,7 @@
    after the last one, or commits at once on blur/Enter, so a fast run of
    edits becomes one. They lay out as a responsive
    grid (css/values.css .slider-strip): as many per row as the panel holds. */
+import {clamp} from '../numbers';
 import {useMemo, useRef, useState} from 'preact/hooks';
 import {fromPosition, RANGE_STEPS, sliderRange, sliderStep, toPosition, type SliderDef} from '../store/sliders';
 import {NUMBER} from '../store/fieldKinds';
@@ -46,7 +47,7 @@ function Slider({def, index, onEdit}: {def: SliderDef; index: number; onEdit: ()
   const commitValue = (text: string) => {
     const v = Number(text);
     if (!match) return;
-    const clamped = range ? Math.max(Math.min(range.lo, range.hi), Math.min(Math.max(range.lo, range.hi), v)) : v;
+    const clamped = range ? clamp(v, range.lo, range.hi) : v;
     const startedFrom = focusValue.current;
     /* unchanged from what this focus (or the last commit in it) started
        from: nothing to send. Comparing to the *live* value here would be
