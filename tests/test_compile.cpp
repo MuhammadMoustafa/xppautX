@@ -350,7 +350,9 @@ TEST_CASE("test_compile")
         xpp::build_native(s,false); /* due: the thread starts, and TinyCC's code is taken once it has finished */
         CHECK(!m.native_build || m.native_build->started || m.native_build->compiler==xpp::native::Compiler::MIR);
         CHECK(xpp::native_ready(s)==m.rhs_impurity.empty() && !m.native_build);
-        CHECK(m.native_program && m.native_program->compiler()==xpp::native::Compiler::TinyCC && m.programs[1].native!=nullptr);
+        /* with one processor to spare MIR's build waits for TinyCC's code; with two it runs beside it and may finish first (macOS's runners),
+           and its code is never replaced by TinyCC's */
+        CHECK(m.native_program && (count()==3u || m.native_program->compiler()==xpp::native::Compiler::TinyCC) && m.programs[1].native!=nullptr);
         CHECK(xpp::evaluate(s.parser,m.programs[1])==interpreted);
     }
         s.numerics->compile=false;

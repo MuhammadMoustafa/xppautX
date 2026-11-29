@@ -15,7 +15,9 @@ namespace xpp::tcc {
    code generator (tccpp.c, tccgen.c), so two compilers may not run at once, and a compiler's tcc_delete touches the same state.
    Never destroyed, like MIR's (xpp_mir.cpp `compiling`): a compile on a thread that a short run's exit leaves running must not
    find its mutex destroyed. */
+namespace {
 std::mutex &compiling = *new std::mutex;
+}
 
 struct Program::State {
     std::unique_ptr<TCCState, decltype(&tcc_delete)> compiler{tcc_new(), tcc_delete};

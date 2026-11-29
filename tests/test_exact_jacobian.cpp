@@ -102,11 +102,12 @@ struct Fixture {
             /* W821: TinyCC's functions are in use from the start, MIR's build is pending */
             CHECK(j.build && j.code && j.code->compiler()==xpp::native::Compiler::TinyCC && j.states.function);
         } else {
-            /* W895: TinyCC's functions compile on a thread of their own, the graph's values until the run takes them, and then MIR's
-               build is dropped (the run keeps TinyCC's code, as native_ready does) */
+            /* W895: TinyCC's functions compile on a thread of their own, the graph's values until the run takes them; with two
+               processors to spare MIR's build starts at once beside it, so the code the run then holds is TinyCC's, or MIR's when MIR
+               finished first (macOS's runners: MIR's code is never replaced by TinyCC's), and no build is left */
             CHECK(j.build && j.build->compiler == xpp::native::Compiler::TinyCC && !j.code && !j.states.function);
             xpp::native_ready(s);
-            CHECK(!j.build && j.code && j.code->compiler()==xpp::native::Compiler::TinyCC && j.states.function);
+            CHECK(!j.build && j.code && j.states.function);
         }
         /* the graph's values are the reference, read with the functions taken away */
         const double point[2] = {0.3, 0.7}, fxy[2] = {f(0, 0.3, 0.7), 0};

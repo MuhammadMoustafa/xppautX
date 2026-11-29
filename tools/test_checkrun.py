@@ -7,7 +7,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import checkrun
 
-SLEEPER = [sys.executable, '-c', 'import time; time.sleep(600)']
+BLOCK = 'import threading; threading.Event().wait()'  # a program that runs until it is stopped: no wait of the check's own
+SLEEPER = [sys.executable, '-c', BLOCK]
 PROGRAM = os.path.basename(sys.executable)
 # a bound on a wait for a condition, never a timing assertion: the wait returns as soon as the condition holds
 SAFETY_SECONDS = 60
@@ -15,7 +16,7 @@ SAFETY_SECONDS = 60
 
 def parent_script(record_dir, body):
     """a check that starts SLEEPER through checkrun, prints its PID, then runs body"""
-    return ('import sys, time; sys.path.insert(0, %r); import checkrun; checkrun.RECORD_DIR = %r\n'
+    return ('import sys; sys.path.insert(0, %r); import checkrun; checkrun.RECORD_DIR = %r\n'
             'p = checkrun.launch(%r)\n'
             'print(p.pid, flush=True)\n%s') % (HERE, record_dir, SLEEPER, body)
 
@@ -52,7 +53,7 @@ class Stops(unittest.TestCase):
     @unittest.skipIf(checkrun.WINDOWS, 'SIGTERM is not a signal Windows delivers to a process')
     def test_sigterm_stops_the_program_and_keeps_the_signal(self):
         # without checkrun (a plain Popen), the program outlives the check: this test fails
-        parent = subprocess.Popen([sys.executable, '-c', parent_script(self.dir, 'time.sleep(600)')],
+        parent = subprocess.Popen([sys.executable, '-c', parent_script(self.dir, BLOCK)],
                                   stdout=subprocess.PIPE, text=True)
         child = int(parent.stdout.readline())
         parent.send_signal(signal.SIGTERM)
@@ -65,7 +66,7 @@ class Stops(unittest.TestCase):
     def test_sigterm_removes_the_folders_the_check_made(self):
         # a scratch folder made through own_folder goes with the check, after its program is stopped
         folder = tempfile.mkdtemp(prefix='checkrun-folder', dir=self.dir)
-        parent = subprocess.Popen([sys.executable, '-c', parent_script(self.dir, 'time.sleep(600)').replace(
+        parent = subprocess.Popen([sys.executable, '-c', parent_script(self.dir, BLOCK).replace(
             'import checkrun;', 'import checkrun; checkrun.own_folder(%r);' % folder)], stdout=subprocess.PIPE, text=True)
         child = int(parent.stdout.readline())
         parent.send_signal(signal.SIGTERM)

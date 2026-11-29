@@ -1,5 +1,6 @@
 core/ani_data.cpp 1 the protocol client's (one struct): its subscription, its sink and whether and when it got the last frame, which outlive a load (the frames are the Session's ani_shown)
 core/command_registry.cpp 1 the three command tables the application defines (model, settings, update), handed in once at the start (install_application): the registry is below the application, so it cannot name them (W753); a table of const rows, never written after
+core/commands_autox.cpp 3 the registry rows of autox.run and autox.configure_numerics: their Numerics arguments are built once at start-up from the option table's continuation rows (the keys and shapes have no second list), const and never written
 core/form_ode.cpp 2 ode_as_odex (OdeAsOdex's scope count) and Purity's const table built at first use
 core/json_io.cpp 6 the protocol client's: the output's sequence, its protocol version, the input line read last and whether it was refused, the argument check in progress (thread_local), and the lock that keeps an event line whole between the core and the reader thread's busy reply (file-local per AGENTS.md)
 core/json_player.cpp 1 the .recx player in progress (the protocol client's)
@@ -16,6 +17,7 @@ core/session.cpp 1 the session list (the one global that holds Sessions, AGENTS.
 core/ui_json.cpp 1 the XppUi table installed (the protocol client's)
 core/xpp_about.cpp 1 About's text, a const string built at first use
 core/xppautx_main.cpp 1 the program's command line (process-wide: the window calls run_session with no argument)
+core/xpp_cpu_system.cpp 1 the const physical core count built once per process from CPU topology (W375, W434); the guard is excluded by globalcheck
 core/xpp_files.cpp 4 the files module's cache and the HTTP reader's hooks (process-wide, thread-shared)
 core/xpp_files_dir.cpp 3 the pending browser save (W786: its scratch folder and file name, under one lock; the core sets it, the HTTP thread takes it)
 core/xpp_http.cpp 15 the HTTP server's threads, sockets and locks (process-wide)
@@ -24,8 +26,7 @@ core/xpp_inbox.cpp 9 the input queues the reader threads fill (process-wide, thr
 core/xpp_io.cpp 1 the temp-file name counter (process-wide)
 core/xpp_job.cpp 22 the job's state the reader threads set (atomics) and its pacing clocks, the one clock read a stored row's throttles share among them (W122), and the jobs of a recorded stopped autoX run armed with the stop between jobs (W606): process-wide, one job at a time
 core/xpp_log.cpp 6 the log threshold, AUTO's echo, the per-thread capture and the per-thread holds of a job's autoX table and warnings (W596), and the empty object whose destructor writes what it keeps at exit (process-wide, AGENTS.md; W140)
-core/xpp_mir.cpp 4 the compile in progress's escape (one struct, the thread's own): MIR's error function has no user data, so it records the text and jumps back to the compile that called MIR; and the mutex compiles take turns on, since MIR's generator sorts a static table at each MIR_gen_init (W715); and the count of compiles running on their own threads with the flag that registers, once, the exit's wait for them (static destruction would destroy the mutex under a running compile: macOS CI 43443622373)
+core/xpp_mir.cpp 2 the compile in progress's escape (one struct, the thread's own): MIR's error function has no user data, so it records the text and jumps back to the compile that called MIR; and the mutex compiles take turns on, since MIR's generator sorts a static table at each MIR_gen_init (W715), never destroyed (static destruction would destroy it under a running compile: macOS CI 43443622373)
+core/xpp_tcc.cpp 1 the mutex TinyCC's compiles take turns on (W895): TinyCC keeps static state in its tokenizer, symbol tables and code generator, so two compiles, or a compile and a tcc_delete, may not run at once; never destroyed, as MIR's is, so a compile a short run's exit leaves running never finds it destroyed
 core/xpp_window.cpp 2 the desktop window's web view and its thread (process-wide, one window)
 core/xpp_window_loader.cpp 2 the window library loaded once (process-wide)
-core/commands_autox.cpp 3 the registry rows of autox.run and autox.configure_numerics: their Numerics arguments are built once at start-up from the option table's continuation rows (the keys and shapes have no second list), const and never written
-core/xpp_cpu_system.cpp 1 the const physical core count built once per process from CPU topology (W375, W434); the guard is excluded by globalcheck
