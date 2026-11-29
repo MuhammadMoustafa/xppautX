@@ -89,11 +89,12 @@ def drain_stderr(proc, sink, then=None):
 
 class Client:
     """One `xppautX --server` process on a model: it runs in `cwd` (default the model's folder), where the program reads
-    and writes its files, and is stopped by close() (or leaving a `with`). With scratch=True the model and its
+    and writes its files, and is stopped by close() (or leaving a `with`); `launch` starts it (subprocess.Popen by default, tools/checkrun.py for the checks). With scratch=True the model and its
     animation files are copied into `cwd` (a new temporary folder when none is given, removed at close), so what the
     program writes (exports, saves) never lands beside the user's model."""
 
-    def __init__(self, model, binary=None, cwd=None, env=None, extra_args=(), scratch=False, parse_float=float, parse_int=int, drain=drain_stderr):
+    def __init__(self, model, binary=None, cwd=None, env=None, extra_args=(), scratch=False, parse_float=float, parse_int=int, drain=drain_stderr,
+                 launch=subprocess.Popen):
         binary = binary or os.environ.get(BINARY_VARIABLE)
         if not binary:
             raise XppError('no xppautX program: give binary= or set %s' % BINARY_VARIABLE)
@@ -109,7 +110,7 @@ class Client:
         self.started_at = time.monotonic()
         # argv is a list, never a shell string; the model is passed as a name in the folder the process runs in
         try:
-            self.proc = subprocess.Popen([os.path.abspath(binary), '--server', os.path.basename(model), *extra_args], cwd=self.cwd,
+            self.proc = launch([os.path.abspath(binary), '--server', os.path.basename(model), *extra_args], cwd=self.cwd,
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          text=True, encoding='utf-8', bufsize=1, env=full)
         except OSError:

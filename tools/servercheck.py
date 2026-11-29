@@ -11,6 +11,7 @@ import argparse, base64, cmath, copy, csv, glob, hashlib, io, json, math, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xppclient import wait_until, scratch_dirs, FollowOneBranch, versioned, versioned_anix, copy_model, staged_model_names, CONFIG_ROOT, Server, Checker, recording_text, read_recx, make_recording, replay_recording, run_commands, file_bytes, LogLines, SeriesMirror, drain_stderr, is_ask, placed, whole_series, save_permission, ALL_EVENTS
 import autoxcompare
+import checkrun  # every xppautX a check starts stops with it, a signal included (W901)
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--server', default='./xppautX')
@@ -114,7 +115,7 @@ def launch_server(extra_env=None, ode=None, log=None, extra_args=None, no_model=
     # Windows box without the UTF-8 system locale is the ANSI code page
     # (cp1252 here), mojibake-ing a non-ASCII name on this side even though
     # the wire bytes and xppautX itself (card W35b) are correct UTF-8.
-    proc = subprocess.Popen([os.path.abspath(server or args.server), '--server'] + ([] if no_model else [os.path.basename(ode)]) + (extra_args or []), cwd=run_dir,
+    proc = checkrun.launch([os.path.abspath(server or args.server), '--server'] + ([] if no_model else [os.path.basename(ode)]) + (extra_args or []), cwd=run_dir,
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding='utf-8', bufsize=1, env=env)
     proc.run_dir = run_dir  # where its model is: autoX's scratch is in its .xppautx/tmp (W791)

@@ -4,9 +4,10 @@ the token protects the event and command URLs.
 
 usage: tools/webcheck.py [--bin ./xppautX] [--ode examples/ode/lecar.odex]
 """
-import argparse, atexit, hashlib, http.client, json, os, queue, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import argparse, hashlib, http.client, json, os, queue, re, shutil, socket, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import xppclient  # also keeps the user's own settings folder untouched (XPP_CONFIG_DIR)
+import checkrun  # every xppautX started here stops with the check, a signal included (W901)
 
 LEAVE_LOWER_BOUND_SECONDS = 3.5  # exceed core LEAVE_MS (2000 ms) to prove a live stream prevents exit
 ALONE_LOWER_BOUND_SECONDS = 14  # exceed core ALONE_SECONDS (10 s), HEARTBEAT_MS (2 s), TICK_MS and time_t rounding
@@ -23,17 +24,10 @@ xppclient.copy_model(args.ode, run)
 log_marker = 'café 😀'
 model_name = log_marker + os.path.splitext(args.ode)[1]
 os.replace(os.path.join(run, os.path.basename(args.ode)), os.path.join(run, model_name))
-proc = subprocess.Popen([os.path.abspath(args.bin), '--browser', '--no-open', '--port', '0', '--debug', model_name],
+proc = checkrun.launch([os.path.abspath(args.bin), '--browser', '--no-open', '--port', '0', '--debug', model_name],
                         cwd=run, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
 
-def stop_test_server():
-    if proc.poll() is None:
-        proc.kill()
-    proc.wait()
-
-
-atexit.register(stop_test_server)
 # --debug: core/xpp_log.h is quiet by default now, and this script's "what
 # xppaut printed reaches the page" check below wants the startup banner/
 # parser-stats chatter that used to always print, to exercise the log ->
@@ -485,7 +479,7 @@ xppclient.copy_model(args.ode, lrun)
 def leave_session(ode=None):
     """a fresh --browser process with one event stream open; (proc, port, token, stream's connection)"""
     ode = ode or os.path.basename(args.ode)
-    p = subprocess.Popen([os.path.abspath(args.bin), '--browser', '--no-open', '--port', '0', ode],
+    p = checkrun.launch([os.path.abspath(args.bin), '--browser', '--no-open', '--port', '0', ode],
                          cwd=lrun, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     mm = None
     for _ in range(50):
@@ -806,7 +800,7 @@ done_event = lambda e: e['ev'] == 'done'
 
 def page_process(extra, env=None):
     """a --browser process on lecar: (proc, its terminal lines, the address match, a reader still draining)"""
-    p = subprocess.Popen([os.path.abspath(args.bin), '--browser'] + extra + ['--port', '0', 'lecar.odex'],
+    p = checkrun.launch([os.path.abspath(args.bin), '--browser'] + extra + ['--port', '0', 'lecar.odex'],
                          cwd=trun, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     term, mm = [], None
     for line in p.stdout:

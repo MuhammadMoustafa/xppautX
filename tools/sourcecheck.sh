@@ -78,6 +78,11 @@ if part rules; then
     echo "CHECKER UNIT TESTS FAILED"
     exit 1
   fi
+  # W901: the programs a check starts stop with it, on a signal too (real child processes, no xppautX)
+  if ! uv run --locked python tools/test_checkrun.py; then
+    echo "CHECK PROCESS UNIT TESTS FAILED"
+    exit 1
+  fi
   if ! uv run --locked python tools/test_autoxcompare.py; then
     echo "autoX BASELINE UNIT TESTS FAILED"
     exit 1

@@ -16,6 +16,7 @@ import atexit, base64, copy, hashlib, json, os, re, shutil, struct, subprocess, 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'python'))
 import xppautx
 from xppautx import Client, placed, is_done, is_ask, model_companions, copy_model
+import checkrun  # the programs a check starts stop with it, even on a signal (W901)
 
 # No check touches the user's own per-user settings (settings.json, W211, W790;
 # state.json, W232): every xppautX a check script that imports this starts
@@ -237,7 +238,7 @@ class Server(Client):
         self.sent_at = {}
         self.grabbed_label = self.grabbed_type = None  # the label and type of the point the last autoX grab took: autoX runs start from it
         super().__init__(ode, binary=binary, scratch=True, cwd=run, env=env, extra_args=extra_args, parse_float=parse_float,
-                         parse_int=parse_int, drain=drain_stderr)
+                         parse_int=parse_int, drain=drain_stderr, launch=checkrun.launch)
         self.run = self.cwd
 
     def autox_dirs(self):
@@ -288,6 +289,7 @@ class Server(Client):
                 self.proc.kill()
                 self.proc.wait()  # gone before super().close() asks alive(): a kill is not instant (Windows), and its stdin is closed
         super().close()
+        checkrun.stop(self.proc)  # ended by now: forgotten from the run's record (W901)
 
 
 class FollowOneBranch:
