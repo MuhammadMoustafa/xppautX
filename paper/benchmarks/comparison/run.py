@@ -53,6 +53,7 @@ import functools
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -534,6 +535,12 @@ def series_pending(run, todo):
     return pending
 
 
+def foreign_row(line):
+    # continuation.py's 'ROW NOT EQUAL WORK: UNIT/MODE LABEL repetition N: ...' of a row that is not xppautX's
+    match = re.search(r'ROW NOT EQUAL WORK: \S+ (\S+) repetition', line)
+    return bool(match) and not match.group(1).startswith('xppautx')
+
+
 def series_check(run, units):
     # W902: the check after a pass, printed and saved (pass-K.check.json): the units that failed, were disturbed, were slower, and the
     # lines of a unit's log that name a difference or a refusal (NOT EQUAL, REFUSED, a foreign row that would run), and each unit's
@@ -541,12 +548,16 @@ def series_check(run, units):
     # those a resumed pass skipped included. Returns the problems found.
     a = run.a
     k = a.series_pass
-    flagged = {}
+    flagged, foreign = {}, {}
     for study, unit in units:
         log = a.out / study / unit / (pass_name(k) + '.log')
         lines = [l for l in log.read_text(errors='replace').splitlines() if 'NOT EQUAL' in l or 'REFUSED' in l or 'would run although' in l] if log.exists() else []
-        if lines:
-            flagged['%s/%s' % (study, unit)] = lines[:5]
+        # W927: another program's unequal row is its own result, reused (W900: hen_tr's XPPAUT has no R2-R4): reported, not a stop
+        theirs = [l for l in lines if foreign_row(l)]
+        if theirs:
+            foreign['%s/%s' % (study, unit)] = theirs[:5]
+        if len(theirs) < len(lines):
+            flagged['%s/%s' % (study, unit)] = [l for l in lines if not foreign_row(l)][:5]
     verdicts = {}
     for study, unit in units:
         record = a.out / study / unit / DONE
@@ -557,11 +568,11 @@ def series_check(run, units):
     for study in PASS_EXCLUDED:
         for record in sorted((a.out / study).glob('*/' + DONE)):
             whole['%s/%s' % (study, record.parent.name)] = json.loads(record.read_text())['verdict']
-    check = dict(**{'pass': k}, failed=run.failed, slower=run.slower, disturbed=run.disturbed, behind=run.behind, flagged=flagged,
+    check = dict(**{'pass': k}, failed=run.failed, slower=run.slower, disturbed=run.disturbed, behind=run.behind, flagged=flagged, foreign=foreign,
                  verdicts=verdicts, whole=whole)
     save(a.out / ('pass-%d.check.json' % k), check)
-    note(a, 'check after pass %d: %d failed, %d slower, %d disturbed, %d flagged; verdicts: %s; whole (done in pass 1): %s' % (
-        k, len(run.failed), len(run.slower), len(run.disturbed), len(flagged), ', '.join('%s %s' % (u, v) for u, v in verdicts.items()) or 'none',
+    note(a, 'check after pass %d: %d failed, %d slower, %d disturbed, %d flagged; another program\'s unequal rows (not a stop): %s; verdicts: %s; whole (done in pass 1): %s' % (
+        k, len(run.failed), len(run.slower), len(run.disturbed), len(flagged), ', '.join(foreign) or 'none', ', '.join('%s %s' % (u, v) for u, v in verdicts.items()) or 'none',
         ', '.join('%s %s' % (u, v) for u, v in whole.items()) or 'none'))
     return bool(run.failed or run.slower or run.disturbed or flagged)
 
