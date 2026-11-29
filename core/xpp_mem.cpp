@@ -14,19 +14,19 @@ void xpp::out_of_memory(std::string_view what) noexcept
     std::exit(1);
 }
 
-void xpp::out_of_memory_now(std::string_view what) noexcept
+namespace {
+/* the ERROR, then std::_Exit(1): no exit handler runs and no static another thread may use is destroyed */
+[[noreturn]] void end_now(std::string_view failure, std::string_view what) noexcept
 {
-    xpp::log(XPP_LOG_ERROR, "out of memory {}\n", what);
+    xpp::log(XPP_LOG_ERROR, "{} {}\n", failure, what);
     std::fflush(nullptr);
     std::_Exit(1);
 }
+} // namespace
 
-void xpp::unexpected_failure_now(std::string_view what) noexcept
-{
-    xpp::log(XPP_LOG_ERROR, "unexpected failure {}\n", what);
-    std::fflush(nullptr);
-    std::_Exit(1);
-}
+void xpp::out_of_memory_now(std::string_view what) noexcept { end_now("out of memory", what); }
+
+void xpp::unexpected_failure_now(std::string_view what) noexcept { end_now("unexpected failure", what); }
 
 xpp::ZeroedBytes::ZeroedBytes(std::size_t n)
 {

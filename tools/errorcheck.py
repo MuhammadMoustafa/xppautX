@@ -79,7 +79,7 @@ ALLOWED = [
     ('core/cvdense.cpp', r'MSG_MEM_FAIL', ARGUMENT_CHECK),
     # the process itself, about no file or command
     ('core/xpp_mem.cpp', r'out of memory', 'out of memory: the process exits'),
-    ('core/xpp_mem.cpp', r'unexpected failure', 'a throw no guard may pass on: the process exits'),
+    ('core/xpp_mem.cpp', r'failure, what', 'end_now: out of memory, or a throw no guard may pass on; the process exits'),
     ('core/xpp_io.cpp', r'out of memory', 'out of memory: the process exits'),
     ('core/xpp_text.cpp', r'out of memory', 'out of memory: the process exits'),
     ('core/ode_read.cpp', r'out of memory', 'out of memory: the process exits'),
