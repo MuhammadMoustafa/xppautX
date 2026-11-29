@@ -2417,6 +2417,10 @@ async function autoxStopRace() {
    are stored, typed and unnumbered, and the progress line says how many points each running job has; Stop ends them, and the
    join's points (each with its branch and labels, none live) replace the live ones. */
 const STOP_AT_POINTS = 400000; /* the page's lag (W676) was worst from about 300 000 live points */
+/* Each job's own end (limits.steps): the two jobs and the run before them keep the diagram under the session's 1 000 000 points (W903, #985:
+   with 1 000 000 steps the jobs reached that limit before a slow runner's Stop landed, and the run ended in an error), whatever the speed;
+   Stop comes at STOP_AT_POINTS, a count, with 250 000 points left to each job. */
+const LIVE_JOBS_STEPS = 450000;
 async function autoxLiveJobs() {
   await until('!s.busy && !s.ask', 'the model loaded');
   await menuRun('autox.open');
@@ -2426,7 +2430,7 @@ async function autoxLiveJobs() {
   await send({cmd: 'value.set_parameters', values: {p0: 0.05}});
   await send({cmd: 'initial_conditions.set', values: {U1: 0.06282240276322631, U2: 0.2931712128950587}});
   await until('!s.busy', 'values set');
-  await send({cmd: 'autox.run', kind: 'equilibrium', replace_diagram: false, follow_all_branches: true, "limits.steps": 1000000,
+  await send({cmd: 'autox.run', kind: 'equilibrium', replace_diagram: false, follow_all_branches: true, "limits.steps": LIVE_JOBS_STEPS,
     "output.every": 1000, "limits.parameter_min": 0, "limits.parameter_max": 1.5, "step.initial": 1e-6, "step.min": 1e-7, "step.max": 1e-6});
   const live = await until(`s.busy && s.diagram.jobs && s.diagram.jobs.running === 2 && [...dv.points.lv].includes(1)
     && [...dv.points.lv].includes(2) && s.diagram.jobs.jobs.every(j => j.points > 0)`, 'both jobs drawn live', 60000 * SLOW);

@@ -100,6 +100,11 @@ function isLiveAddText(raw: string): boolean {
   return raw.startsWith('{"ev":"autox.diagram","op":"add"') && raw.includes('"live":');
 }
 
+/** a diagram `add` of the join of a run's branch jobs: its runs carry `job`, never `live` (docs/protocol.md "Branch jobs' points live") */
+function isJoinAdd(ev: XppEvent): boolean {
+  return ev.ev === 'autox.diagram' && ev.op === 'add' && Array.isArray(ev.runs) && (ev.runs as {job?: number}[]).some(r => r.job !== undefined);
+}
+
 /** the commands of the player's Play, Pause and Step buttons */
 const PLAYER_CONTROLS = {start: 'recording.play', pause: 'recording.pause', step: 'recording.step'} as const;
 
@@ -212,12 +217,16 @@ export class Session {
       says a play started; stepping the frames shown is this session's job) */
   private filmTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** the autoX diagram's live points and the jobs' progress wait here and go in as one batch, DIAGRAM_HOLD_MS after the first
+  /** the autoX diagram's live points, the jobs' progress and the info strip wait here and go in as one batch, DIAGRAM_HOLD_MS after the first
       (W676): a run sends them at 140 000 points a second, drawing a diagram of 500 000 points takes a second, and the browser
       draws a frame between any two events, so a draw per event left the page minutes behind the core, Stop's join queued
       behind it. Any other event goes in after them, so the order stays the core's. */
   private diagramHeld: XppEvent[] = [];
   private diagramTimer: ReturnType<typeof setTimeout> | null = null;
+  /** the join's points (W903) are being held: they replace every live point at once, so they wait for the run's `done` (or any other
+      event that must go in after them) and are drawn once; a draw per DIAGRAM_HOLD_MS of a diagram of 400 000 points took 0.3 to 0.8
+      seconds each, 120 of them between Stop and the join, the page reading nothing meanwhile */
+  private joining = false;
   /** after Stop (W885, #967) the live points of the stopped run are not drawn: the join's diagram replaces them. Set by abort(),
       cleared by the run's `done` (which comes after the join) or the diagram's reset (the join takes the live points away) */
   private skippingLive = false;
@@ -238,12 +247,17 @@ export class Session {
 
   private holdDiagram(ev: XppEvent): void {
     this.diagramHeld.push(ev);
-    this.diagramTimer ??= setTimeout(() => this.flushDiagram(), DIAGRAM_HOLD_MS);
+    if (isJoinAdd(ev)) {
+      this.joining = true;
+      if (this.diagramTimer !== null) clearTimeout(this.diagramTimer);
+      this.diagramTimer = null;
+    } else if (!this.joining) this.diagramTimer ??= setTimeout(() => this.flushDiagram(), DIAGRAM_HOLD_MS);
   }
 
   private flushDiagram(): void {
     if (this.diagramTimer !== null) clearTimeout(this.diagramTimer);
     this.diagramTimer = null;
+    this.joining = false;
     const held = this.diagramHeld.splice(0);
     if (held.length) this.store.batch(() => held.forEach(ev => this.store.dispatch({type: 'event', ev: this.unguarded(ev)})));
   }
@@ -263,7 +277,7 @@ export class Session {
       setAnnotationGlyphs(ev.annotation_glyphs);
     }
     if (ev.ev === 'done' || (ev.ev === 'autox.diagram' && ev.op === 'reset')) this.skippingLive = false;
-    if (ev.ev === 'autox.jobs' || (ev.ev === 'autox.diagram' && ev.op === 'add')) {
+    if (ev.ev === 'autox.jobs' || ev.ev === 'autox.info' || (ev.ev === 'autox.diagram' && ev.op === 'add')) {
       if (this.skippingLive && isLiveAdd(ev)) return;
       this.holdDiagram(ev);
       return;

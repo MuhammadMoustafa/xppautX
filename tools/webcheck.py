@@ -682,6 +682,47 @@ if sess:
     except subprocess.TimeoutExpired:
         p.kill()
 
+# ---- W903: a page that stops reading holds up the core at an event, never a command. Its stream's buffers fill with the
+# answers of a flood of `help` (about 224 KB each), the core is held at the next event, and every POST still answers: the
+# commands behind it queue, the 1025th is refused as busy, and a Stop behind them is still taken. The hang limit is a POST's
+# own timeout; the server drops a stream that reads nothing for 10 s, so a POST that waited for it would end the stream first.
+HELP_LINES = 1024  # core/xpp_inbox.h MAX_PENDING_LINES: what the inbox keeps before it refuses a normal line
+
+
+def post_status(pt, tk, obj, timeout=5):
+    c = http.client.HTTPConnection('127.0.0.1', pt, timeout=timeout)
+    c.request('POST', '/cmd?t=' + tk, body=json.dumps(obj))
+    r = c.getresponse()
+    r.read()
+    return r.status
+
+
+sess = leave_session('longrun.odex')
+check('W903: a process starts for the stalled-page check', sess is not None)
+if sess:
+    p, pt, tk, c = sess
+    close_stream(c)
+    stalled = socket.socket()
+    stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    stalled.connect(('127.0.0.1', pt))
+    stalled.sendall(('GET /events?t=%s HTTP/1.1\r\nHost: localhost\r\n\r\n' % tk).encode())
+    statuses = []
+    try:
+        while len(statuses) < 2 * HELP_LINES and (not statuses or statuses[-1] == 204):
+            statuses.append(post_status(pt, tk, {'cmd': 'help'}))
+        control = post_status(pt, tk, {'cmd': 'run.stop'})  # a control line: read though the inbox is full
+    except OSError as e:
+        control = str(e)
+    check('W903: with a page that reads nothing, every command is answered, until the inbox is full (then busy)',
+          statuses.count(204) >= HELP_LINES - 1 and statuses[-1] == 503 and control == 204, '%d answered, last %s, control %s' % (len(statuses), statuses[-1:], control))
+    stalled.close()
+    try:
+        post_cmd(pt, tk, {'cmd': 'session.quit', 'save': False})
+        p.wait(timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        p.kill()
+        p.wait()
+
 # ---- W134: one route into the model's folder. An upload (PUT /files/NAME) during a run is refused
 # like the protocol's `file` put (a data command): nothing lands under a computation, whichever way
 # it came; once the run has ended the same upload goes through.

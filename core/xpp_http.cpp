@@ -111,6 +111,10 @@ Server &srv = *new Server;
 
 bool serving; /* http::active() */
 pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+/* Every write to an event stream holds stream_lock, never `lock` (W903): a page that reads slowly holds up the writers (the core at an
+   event, the heartbeat, the first events of a new page), never a command or the watchdog, and a Stop waits for no page's reading. The
+   order is stream_lock, then `lock`; a stream joins or leaves srv.clients with both. */
+pthread_mutex_t stream_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Non-command routes and upload admission/commit are serialized; upload
    bodies use independent xpp::files::Put writers outside this mutex. */
 pthread_mutex_t serve_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -144,12 +148,15 @@ bool saw_bye;
 bool released;
 pthread_cond_t released_cond = PTHREAD_COND_INITIALIZER;
 
-/* stream i is gone (the lock is held) */
-void drop_client(int i)
+/* stream `s` is gone (stream_lock and the lock are held) */
+void drop_client(sock_t s)
 {
-    close_socket(srv.clients[i]);
-    srv.clients[i] = srv.clients[srv.nclients - 1];
-    srv.nclients--;
+    for (int i = 0; i < srv.nclients; i++) {
+        if (srv.clients[i] != s) continue;
+        close_socket(s);
+        srv.clients[i] = srv.clients[--srv.nclients];
+        return;
+    }
 }
 
 bool send_all(sock_t s, std::string_view data)
@@ -211,13 +218,30 @@ long long now_ms()
         std::chrono::steady_clock::now().time_since_epoch()).count() + 1;
 }
 
+/* `write` to every stream, one that fails dropped, the lock not held while writing (stream_lock is held, so no stream joins meanwhile) */
+template <class Write>
+void write_streams(Write write)
+{
+    std::array<sock_t, MAX_CLIENTS> streams;
+    pthread_mutex_lock(&lock);
+    const int n = srv.nclients;
+    std::copy_n(srv.clients.begin(), n, streams.begin());
+    pthread_mutex_unlock(&lock);
+    for (int i = 0; i < n; i++) {
+        if (write(streams[i])) continue;
+        pthread_mutex_lock(&lock);
+        drop_client(streams[i]);
+        pthread_mutex_unlock(&lock);
+    }
+}
+
 /* a comment on every stream: one that is gone fails the write and is dropped
    (the first write to a closed peer can still succeed; the next fails) */
 void heartbeat()
 {
-    for (int i = 0; i < srv.nclients; i++) {
-        if (!send_all(srv.clients[i], ":\n\n")) drop_client(i--); /* a comment: the page ignores it */
-    }
+    pthread_mutex_lock(&stream_lock);
+    write_streams([](sock_t c) { return send_all(c, ":\n\n"); }); /* a comment: the page ignores it */
+    pthread_mutex_unlock(&stream_lock);
 }
 
 [[noreturn]] void end_program()
@@ -236,10 +260,14 @@ void *watchdog_main(void *)
     for (;;) {
         std::this_thread::sleep_for(std::chrono::milliseconds(TICK_MS));
         pthread_mutex_lock(&lock);
-        long long now = now_ms();
-        if (now >= next_beat) {
-            next_beat = now + HEARTBEAT_MS;
-            heartbeat();
+        const long long now = now_ms();
+        const bool beat = now >= next_beat, leaving = leave_at && now - leave_at >= LEAVE_MS;
+        if (beat) next_beat = now + HEARTBEAT_MS;
+        pthread_mutex_unlock(&lock);
+        if (beat || leaving) heartbeat();
+        if (leaving) heartbeat(); /* the page's closed stream fails on the second write */
+        pthread_mutex_lock(&lock);
+        if (beat) {
             if (srv.nclients > 0) alone_since = 0;
             else if (had_client && !alone_since) alone_since = time(nullptr);
             if (had_client && srv.nclients == 0 && alone_since
@@ -248,9 +276,7 @@ void *watchdog_main(void *)
                 end_program();
             }
         }
-        if (leave_at && now - leave_at >= LEAVE_MS) {
-            heartbeat(); /* the page's closed stream fails on the second write */
-            heartbeat();
+        if (leaving) {
             if (srv.nclients == 0) {
                 pthread_mutex_unlock(&lock);
                 end_program();
@@ -296,6 +322,7 @@ void track_window(std::string_view line, bool created, std::string_view win)
 
 void emit_event(std::string_view line)
 {
+    pthread_mutex_lock(&stream_lock);
     pthread_mutex_lock(&lock);
     if (std::optional<std::string_view> ev = field(line.substr(0, 40), "ev")) {
         if (*ev == xpp::events::HELLO) srv.sticky_hello = line;
@@ -317,9 +344,9 @@ void emit_event(std::string_view line)
             if (std::optional<std::string_view> win = field(line, "win")) track_window(line, *ev == xpp::events::WINDOW_CREATED, *win);
         }
     }
-    for (int i = 0; i < srv.nclients; i++)
-        if (!send_event(srv.clients[i], line)) drop_client(i--);
     pthread_mutex_unlock(&lock);
+    write_streams([line](sock_t c) { return send_event(c, line); });
+    pthread_mutex_unlock(&stream_lock);
 }
 
 /* a command from the page, into the inbox. Trailing blanks go and an empty
@@ -433,17 +460,20 @@ void open_events(sock_t s)
     /* the events are many and mostly small: each goes out at once, not held
        back for the next (Nagle's algorithm) */
     set_nodelay(s);
+    /* the first events and the stream's joining are one step for the other writers: none goes between them */
+    pthread_mutex_lock(&stream_lock);
+    std::vector<std::string> first; /* what a new page gets first, in order (an empty line: none) */
     pthread_mutex_lock(&lock);
+    if (!srv.log_text.empty()) first.push_back(log_event(srv.log_text));
+    first.push_back(srv.sticky_hello);
+    for (const WindowLine &w : srv.windows) first.push_back(w.line);
+    for (const std::string *line : {&srv.sticky_state, &srv.sticky_computing, &srv.sticky_ask, &srv.load_error, &srv.exit_event})
+        first.push_back(*line);
+    pthread_mutex_unlock(&lock);
     bool ok = send_all(s, head);
-    if (ok && !srv.log_text.empty()) ok = send_event(s, log_event(srv.log_text));
-    if (ok && !srv.sticky_hello.empty()) ok = send_event(s, srv.sticky_hello);
-    for (int i = 0; ok && i < MAX_WINDOWS; i++)
-        if (!srv.windows[i].line.empty()) ok = send_event(s, srv.windows[i].line);
-    if (ok && !srv.sticky_state.empty()) ok = send_event(s, srv.sticky_state);
-    if (ok && !srv.sticky_computing.empty()) ok = send_event(s, srv.sticky_computing);
-    if (ok && !srv.sticky_ask.empty()) ok = send_event(s, srv.sticky_ask);
-    if (ok && !srv.load_error.empty()) ok = send_event(s, srv.load_error);
-    if (ok && !srv.exit_event.empty()) ok = send_event(s, srv.exit_event);
+    for (size_t i = 0; ok && i < first.size(); i++)
+        if (!first[i].empty()) ok = send_event(s, first[i]);
+    pthread_mutex_lock(&lock);
     if (ok && srv.nclients < MAX_CLIENTS) {
         had_client = 1;
         alone_since = 0;
@@ -458,6 +488,7 @@ void open_events(sock_t s)
         }
     } else close_socket(s);
     pthread_mutex_unlock(&lock);
+    pthread_mutex_unlock(&stream_lock);
 }
 
 /* ---- a request: its head, then a body read as it comes -------------------------------- */

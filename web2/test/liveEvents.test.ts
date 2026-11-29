@@ -61,3 +61,29 @@ test('W676: any other event goes in after the points before it, at once', () => 
     mock.timers.reset();
   }
 });
+
+/* W903: the join of a run's branch jobs replaces every live point at once, so its points wait for the run's done, and are drawn once
+   (a draw for each 200 ms of them, of a diagram of 400 000 points, kept the page from reading the rest of the join for seconds) */
+test('W903: the join\'s points and the info strip wait for the run\'s done: no timer, no early flush, one notification', () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const {feed, points, notified} = session();
+    const joined = (from: number) => ({ev: 'autox.diagram', view: 'diagram_1', op: 'add', from, runs: [{...run(from), job: 1}]}) as unknown as XppEvent;
+    const info = {ev: 'autox.info', info: null, stab: null, start: null, stop: null} as unknown as XppEvent;
+    const before = notified();
+    for (let i = 0; i < 5; i++) {
+      feed(joined(i));
+      feed(info);
+      mock.timers.tick(1000);
+    }
+    assert.equal(points(), 0, 'a second after a second, nothing of the join is in the store');
+    feed({ev: 'done', job: 3, status: 'ok'} as unknown as XppEvent);
+    assert.equal(points(), 5, 'the done puts every point of the join in');
+    assert.equal(notified() - before > 0, true);
+    feed(add(5, 5));
+    mock.timers.tick(200);
+    assert.equal(points(), 6, 'live points after it are held and drawn as before');
+  } finally {
+    mock.timers.reset();
+  }
+});
