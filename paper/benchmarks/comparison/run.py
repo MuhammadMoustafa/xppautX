@@ -301,7 +301,7 @@ class Run:
                 competing = dict(competing, verdict='disturbed')
                 save(attempt.with_suffix('.competing.json'), competing)
                 return 'disturbed', None, competing
-            note(a, '%s %s/%s: thermally throttled %.1f s, passed anyway (%s)' % ('pass 1' if quick else 'pass 2', study, unit, competing['throttle_seconds'], verdict['verdict']))
+            note(a, '%s %s/%s: thermally throttled %.3g s, passed anyway (%s)' % ('pass 1' if quick else 'pass 2', study, unit, competing['throttle_seconds'], verdict['verdict']))
         if quick:
             save(unit_dir / PASS1, dict(verdict, binaries=self.binaries(), competing=competing))
         else:
@@ -343,7 +343,7 @@ def disturbed_line(label, study, unit, competing):
     line = ('%s %s/%s: disturbed: other processes used %.2f CPUs over %.1f s (bound %.2f CPUs): %s'
             % (label, study, unit, competing['competing_fraction'], competing['wall_seconds'], competing['bound'], named))
     if competing.get('throttled'):  # W849, W851: the clock fell, whoever used the CPU
-        line += '; thermally throttled %.1f s: %s' % (competing['throttle_seconds'], ', '.join(competing['throttled']))
+        line += '; thermally throttled %.3g s: %s' % (competing['throttle_seconds'], ', '.join(competing['throttled']))
     stalled = competing.get('stalled')
     return line + ('; %d row(s) stalled, the first %s repetition %s waited %.2f s off the CPU (bound %.2f s)'
                    % (len(stalled), stalled[0]['engine'], stalled[0]['repetition'], stalled[0]['gap_seconds'], STALL_SECONDS) if stalled else '')

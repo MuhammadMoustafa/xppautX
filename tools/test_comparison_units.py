@@ -749,7 +749,7 @@ class Disturbance(unittest.TestCase):
         self.assertEqual(self.record('b')['throttled'], {'core of cpu0': 0.001})
         self.assertEqual(self.verdict('b'), 'same')
         log = (self.out / 'run.log').read_text()
-        self.assertIn('pass 1 screen/b: thermally throttled 0.0 s, passed anyway (same)', log)
+        self.assertIn('pass 1 screen/b: thermally throttled 0.001 s, passed anyway (same)', log)
         self.assertNotIn('disturbed', log)
 
     def test_a_thermally_throttled_unit_that_comes_out_slower_is_rerun_and_judged_on_the_rerun(self):
