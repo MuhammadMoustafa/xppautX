@@ -21,6 +21,7 @@ struct MarksShown; /* plot_state.h */
 struct BoundaryCondition; /* model_parts.h */
 struct Place; /* xpp_error.h */
 struct SweepWorker; /* sweep_runs.h */
+class WorkerPool; /* xpp_pool.h */
 
 /* The parts of a Session the analyses read and write beside the integrators': the histogram, the adjoint, the stochastic runs, the
    fit, the manifolds, the shooting's range, the data table and what a run's output names. The analyses take it (a `const AnalysisParts &s`)
@@ -47,6 +48,7 @@ struct AnalysisParts : RunParts {
   std::string &last_equilibrium_stability;
   int &ntable;
   const unsigned &threads;
+  WorkerPool &workers; /* the Session's: a sweep's runs and autoX's collocation run on its threads (W912) */
   std::unique_ptr<SweepWorker> (*make_worker)(const AnalysisParts &s, int rows);
   unsigned thread_budget() const { return program.thread_budget(threads); }
 };

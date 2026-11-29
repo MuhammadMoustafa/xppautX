@@ -15,12 +15,12 @@
 #include "tabular.h"
 #include "xpp_math.h"
 #include "xpp_mem.h"
+#include "xpp_pool.h"
 
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <system_error>
-#include <thread>
 #include <vector>
 #include <new>
 #include <optional>
@@ -44,7 +44,7 @@ void say_sweep_serial(const AnalysisParts &s, std::string_view sweep, std::int64
         log(XPP_LOG_INFO, "{}: the {} runs go one after another, not on {} threads: {}\n", sweep, runs, s.thread_budget(), why);
 }
 
-Result<bool> run_ordered(std::size_t count, unsigned threads, const std::function<void(unsigned, std::size_t)> &compute,
+Result<bool> run_ordered(WorkerPool &pool, std::size_t count, unsigned threads, const std::function<void(unsigned, std::size_t)> &compute,
                          const std::function<bool(std::size_t)> &consume)
 {
     bool ended_by_key = false;
@@ -73,24 +73,21 @@ Result<bool> run_ordered(std::size_t count, unsigned threads, const std::functio
         }
     };
 
-    std::vector<std::thread> pool;
-    pool.reserve(threads);
+    const std::function<void(unsigned)> job = work;
     const auto stop_all = [&] {
         {
             const std::lock_guard lock(mutex);
             stopping = true;
         }
         changed.notify_all();
-        for (std::thread &thread : pool) thread.join();
+        if (const std::exception_ptr failure = pool.finish()) std::rethrow_exception(failure); /* compute does not throw: this is a bug, as it ended the program before */
     };
-    for (unsigned worker = 0; worker < threads; ++worker) {
-        try {
-            pool.emplace_back(work, worker);
-        } catch (const std::system_error &e) {
-            stop_all();
-            return fail("sweep", format("cannot start a thread for the runs: {}", e.what()), command_place());
-        }
+    try {
+        pool.resize(threads);
+    } catch (const std::system_error &e) {
+        return fail("sweep", format("cannot start a thread for the runs: {}", e.what()), command_place());
     }
+    pool.start(job);
 
     for (std::size_t item = 0; item < count; ++item) {
         std::unique_lock lock(mutex);

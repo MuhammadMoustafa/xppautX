@@ -22,6 +22,7 @@
 #include <string_view>
 
 #include "xpp_error.h"
+#include "xpp_pool.h"
 
 namespace xpp {
 
@@ -50,7 +51,8 @@ struct SweepWorker {
 inline constexpr std::size_t SWEEP_RUNS_AHEAD = 4;
 inline constexpr std::size_t sweep_window(unsigned threads) { return SWEEP_RUNS_AHEAD * threads; }
 
-/* Runs the items 0 to count-1 on `threads` threads: compute(worker, item), worker being the thread's number from 0
+/* Runs the items 0 to count-1 on `threads` threads, the workers of pool (made `threads` of them, kept for the next sweep: the
+   Session's, AnalysisParts::workers, W912): compute(worker, item), worker being the thread's number from 0
    (it must not throw: a run's failure is its result), and hands each item to consume(item) on the calling thread, in
    the order 0, 1, 2, ..., as soon as it and the ones before it are done. consume gives false to stop (nothing is
    started after it, and the items computed ahead are dropped). A cancel (xpp_job.h) ends it too: the item the caller is
@@ -58,7 +60,7 @@ inline constexpr std::size_t sweep_window(unsigned threads) { return SWEEP_RUNS_
    sweep_window(threads) items are started ahead of the one taken in. True when the front end's `/` key ended it (as it
    ends a sweep on one thread, without a cancel); the error is that a thread could not be started. */
 inline constexpr int END_SWEEP_KEY = '/';
-Result<bool> run_ordered(std::size_t count, unsigned threads, const std::function<void(unsigned worker, std::size_t item)> &compute,
+Result<bool> run_ordered(WorkerPool &pool, std::size_t count, unsigned threads, const std::function<void(unsigned worker, std::size_t item)> &compute,
                          const std::function<bool(std::size_t item)> &consume);
 
 } // namespace xpp

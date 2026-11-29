@@ -1082,7 +1082,8 @@ void check_collocation()
     auto &s=xpp::client_session();
     AutoxRun run;
     autox_bind_parts(run, xpp::autox_parts(s));
-    xpp::AutoxParallel pool(4);
+    xpp::WorkerPool workers;
+    xpp::AutoxParallel pool(workers,4);
     pool.prepare(run,2,2);
     std::atomic<int> visited=0;
     bool caught=false;
@@ -1115,9 +1116,11 @@ void check_pool_reuse()
     auto &s=xpp::client_session();
     AutoxRun run;
     autox_bind_parts(run, xpp::autox_parts(s));
+    xpp::WorkerPool workers;
     for (unsigned count:{4u,1u,3u,2u,4u}) {
-        xpp::AutoxParallel pool(count);
+        xpp::AutoxParallel pool(workers,count);
         pool.prepare(run,2,2);
+        if (count>1) CHECK(workers.workers()==count-1); /* the caller is one of the threads; one thread leaves the pool as it was (W912) */
         for (long n:{17L,1L,5L,64L}) {
             std::atomic<long> covered=0;
             std::atomic<int> pieces=0;
@@ -1142,7 +1145,7 @@ void check_pool_reuse()
         pool.intervals(9,[&](long begin,long end,AutoxRun &){covered+=end-begin;});
         CHECK(covered==9);
     }
-    xpp::AutoxParallel pool(3);
+    xpp::AutoxParallel pool(workers,3);
     pool.prepare(run,2,2);
     xpp::job::begin(0);
     CHECK(!xpp::job::cancelled());
@@ -1216,7 +1219,7 @@ void check_brbd_tree()
         AutoxRun run;
         autox_bind_parts(run,xpp::autox_parts(xpp::client_session()));
         run.parameter_count=ncb;
-        run.collocation=std::make_unique<xpp::AutoxParallel>(threads);
+        run.collocation=std::make_unique<xpp::AutoxParallel>(xpp::client_session().workers,threads);
         run.collocation->prepare(run,nov,nbc);
         SolveBoundaryWork &work=run.solve_boundary_work;
         work.resize(nov,ncol,ntst,nbc,nint,ncb);

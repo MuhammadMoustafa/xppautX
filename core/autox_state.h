@@ -343,8 +343,12 @@ struct AutoxRun {
   /* a reader of the restart data from restart_pos: the file's bytes from there, read in pieces (restart_file), or restart_text's
      (an index of another text puts it past the end: nothing is read then) */
   xpp::TokenReader restart_reader() const;
-  /* W247: the pool persists across collocation calls. Worker AutoxRuns own
-     their evaluation arrays and finite-difference scratch, never a Session's. */
+  /* the threads of a job that runs beside others (on_thread): two of them cannot dispatch to one pool, so each has its own, kept
+     for the job's runs (a run on the main thread uses the Session's: AutoxParallel::select_run). Before collocation, which
+     sends to it. */
+  xpp::WorkerPool job_pool;
+  /* W247: the collocation persists across the run's calls. Worker AutoxRuns own
+     their evaluation arrays and finite-difference scratch, never a Session's; the threads they run on are a WorkerPool's (W912). */
   std::unique_ptr<xpp::AutoxParallel> collocation;
   /* the run evaluates the model on its own rhs_constants and rhs_variables
      (a collocation worker, or a job run at once with others) and never writes

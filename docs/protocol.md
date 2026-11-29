@@ -1453,6 +1453,11 @@ the runs are independent and the model allows it:
   every program native; global flags (events), Wiener and Ornstein-Uhlenbeck noise are allowed; and no unchanged-digits
   run, no animation drawing as it goes, no recording being made and no replayed stop at a row is on (a Stop is replayed at a row, which runs side by side cannot reach).
 
+The threads are the session's worker pool (`xpp::WorkerPool`, shared with autoX's collocation threads): started by the first sweep or autoX run
+that needs them, kept for the next one and started again only when that one needs another count (a sweep uses one thread per run slot, autoX one
+fewer than its `threads`, the main thread being one of them), and joined when the session ends. A job of `follow_all_branches` that runs beside others
+keeps a pool of its own for its collocation, since two jobs cannot share one dispatch.
+
 A sweep that does not meet them computes its runs one after another on the session, by the same function, and, with
 more than one thread asked for, says why at INFO in the log. `equilibrium.range` and `boundary_value.solve_range` always go one
 after another (each search or shot starts from the one before; a Monte Carlo step adds to the list of equilibria and draws

@@ -658,7 +658,7 @@ if(s.integrator->range.type==PARAM)get_val(s.parser,s.integrator->range.item,&te
        o.unexpected=e.what();
      }
    };
-   const xpp::Result<bool> ran=xpp::run_ordered(run_count,threads,compute_on_worker,[&](std::size_t k){
+   const xpp::Result<bool> ran=xpp::run_ordered(s.workers,run_count,threads,compute_on_worker,[&](std::size_t k){
      const bool go=take(k,[&]()->RunOutcome &{return slots[k%window];});
      if(go)taken++;
      return go;

@@ -148,7 +148,7 @@ Session::Session(Model &m)
               dae.get(),parser,plot_windows.get(),animation.get(),last_ic,delay_string,itor,tables,networks,random,session_parts},
     analysis_parts{run_parts,histogram.get(),adjoint.get(),stochastic.get(),fit.get(),manifolds.get(),shoot_range.get(),data.get(),marks_shown.get(),
                    colors,plot_list,bcs,output_place,batch_out_file,last_equilibrium,last_equilibrium_eigenvalues,last_equilibrium_stability,
-                   ntable,threads,make_sweep_worker},
+                   ntable,threads,workers,make_sweep_worker},
     model_(&m)
 {
   parser.host=&run_host;

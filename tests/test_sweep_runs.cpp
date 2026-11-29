@@ -1,5 +1,6 @@
 #include "xpptest.h"
 #include "sweep_runs.h"
+#include "xpp_pool.h"
 #include "xpp_math.h"
 
 #include <atomic>
@@ -18,12 +19,13 @@ TEST_CASE("test_sweep_runs")
     CHECK(xpp::seed_stream(7, 0).empty());
 
     constexpr std::size_t COUNT = 200;
+    xpp::WorkerPool pool; /* kept from one sweep to the next, resized by each */
     for (const unsigned threads : {1u, 2u, 4u, 7u}) {
         std::vector<long> result(COUNT, -1); /* each item written once, by the thread that computes it */
         std::vector<std::size_t> order;
         std::atomic<std::size_t> started{0}, taken{0}, most_ahead{0};
         const auto ran = xpp::run_ordered(
-            COUNT, threads,
+            pool, COUNT, threads,
             [&](unsigned, std::size_t item) {
                 const std::size_t ahead = ++started - taken;
                 for (std::size_t seen = most_ahead; ahead > seen && !most_ahead.compare_exchange_weak(seen, ahead);) {}
@@ -48,7 +50,7 @@ TEST_CASE("test_sweep_runs")
         std::atomic<std::size_t> started{0};
         std::vector<std::size_t> order;
         const auto ran = xpp::run_ordered(
-            COUNT, threads, [&](unsigned, std::size_t) { ++started; },
+            pool, COUNT, threads, [&](unsigned, std::size_t) { ++started; },
             [&](std::size_t item) {
                 order.push_back(item);
                 return item < 10;
@@ -58,6 +60,6 @@ TEST_CASE("test_sweep_runs")
         CHECK(started <= 11 + xpp::sweep_window(threads) + threads);
     }
 
-    CHECK(xpp::run_ordered(0, 3, [](unsigned, std::size_t) {}, [](std::size_t) { return true; }));
+    CHECK(xpp::run_ordered(pool, 0, 3, [](unsigned, std::size_t) {}, [](std::size_t) { return true; }));
     TEST_REPORT("sweep runs");
 }

@@ -30,6 +30,7 @@
 #include "run_parts.h"
 #include "analysis_parts.h"
 #include "xpp_cpu.h"
+#include "xpp_pool.h"
 #include "xpp_globals.h"
 #include "model_parts.h" /* IWYU pragma: keep (a std::vector of its BoundaryCondition is destroyed by Session, which needs it complete) */
 
@@ -173,6 +174,9 @@ struct Session {
   /* the thread count of autoX's collocation and of a sweep's runs (W267, W434), a program setting
      (xpp_settings.h) kept here for the run: cpu::THREADS_AUTO, or the count */
   unsigned threads = cpu::THREADS_AUTO;
+  /* the threads those runs go on (W912): none until a run needs them, then kept from one run to the next, until the Session ends;
+     started again when a run needs another count */
+  WorkerPool workers;
   /* what the log shows and whether it goes to the model folder's .xppautx/xppautx.log, as the model's settings have them (settings_load); apply_log_settings puts them to work */
   XppLogLevel log_level = XPP_LOG_WARN;
   bool log_to_file = false;
