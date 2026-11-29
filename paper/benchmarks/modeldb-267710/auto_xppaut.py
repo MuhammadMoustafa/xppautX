@@ -17,6 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'auto'))
+sys.path.insert(0, str(HERE.parents[2] / 'tools'))
+import checkrun  # noqa: E402  the programs a run starts stop with it, a signal included (W908)
 import hopf_xppaut as H  # noqa: E402
 from auto_xppautx import MODEL_DIR, INTEGRATE, PERIODIC_DS, LIMIT  # noqa: E402  one source of the workflow
 
@@ -64,16 +66,17 @@ def measure(binary, keep=None, limit=LIMIT):
     home = work / 'home'
     home.mkdir()
     shutil.copytree(MODEL_DIR, work / 'model')
-    xvfb = subprocess.Popen(['Xvfb', H.DISPLAY, '-screen', '0', '1600x1200x24', '-nolisten', 'tcp'],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    xvfb = checkrun.launch(['Xvfb', H.DISPLAY, '-screen', '0', '1600x1200x24', '-nolisten', 'tcp'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     xpp, out = None, {}
     try:
         H.wait_display()
         env = {**os.environ, 'DISPLAY': H.DISPLAY, 'HOME': str(home), 'LC_ALL': 'C'}
         log = work / 'xppaut.log'
         # stdout line-buffered (stdbuf), so the table is read in whole lines as AUTO prints them
-        xpp = subprocess.Popen(['stdbuf', '-oL', binary, MODEL], cwd=work / 'model', env=env, stdout=open(log, 'w'),
-                               stderr=subprocess.STDOUT)
+        # stdbuf execs the program: its record names the program, not stdbuf
+        xpp = checkrun.launch(['stdbuf', '-oL', binary, MODEL], program=os.path.basename(binary), cwd=work / 'model',
+                              env=env, stdout=open(log, 'w'), stderr=subprocess.STDOUT)
         main_win = H.window('XPP')
         cpu = wall = 0
         for key in INTEGRATE:
@@ -103,9 +106,8 @@ def measure(binary, keep=None, limit=LIMIT):
                          'rows': [' '.join(r) for r in rows]}
     finally:
         for p in (xpp, xvfb):
-            if p is not None and p.poll() is None:
-                p.kill()
-                p.wait()
+            if p is not None:
+                checkrun.stop(p)
         if keep:
             shutil.copytree(work, keep, dirs_exist_ok=True)
         shutil.rmtree(work)

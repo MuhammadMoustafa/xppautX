@@ -18,6 +18,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 AUTO = HERE.parent
 sys.path.insert(0, str(AUTO))
+sys.path.insert(0, str(HERE.parents[3] / 'tools'))
+import checkrun  # noqa: E402  the child runs (and the XPPAUT and Xvfb they start) stop with the parent (W908)
 PARMINS = (200, 400, 800, 1600)  # pA: the four "different" jobs; the first is the benchmark's own
 NPR = 10  # printed/stored every 10th point, so XPPAUT's table (its only text output) holds a diagram, not three lines
 THREADS = 1  # xppautX's AUTO threads per process: N processes use N cores
@@ -71,7 +73,7 @@ def spawn(a, group, i, model, run_dir, home):
            '--config-dir', str(group / f'cfg{i}'), '--ready', str(base) + '.ready', '--go', str(group / 'go'),
            '--out', str(base) + '.json', '--limit', str(a.limit)]
     (group / f'cfg{i}').mkdir()
-    return subprocess.Popen(cmd, stdout=open(str(base) + '.out', 'w'), stderr=subprocess.STDOUT)
+    return checkrun.launch(cmd, stdout=open(str(base) + '.out', 'w'), stderr=subprocess.STDOUT)
 
 
 def wait_all(procs, timeout):
@@ -80,12 +82,12 @@ def wait_all(procs, timeout):
         try:
             p.wait(max(1, end - time.monotonic()))
         except subprocess.TimeoutExpired:
-            p.terminate()
+            p.terminate()  # the child's own handler stops its XPPAUT and Xvfb first
             try:
                 p.wait(20)
             except subprocess.TimeoutExpired:
-                p.kill()
-                p.wait()
+                pass
+        checkrun.stop(p)  # kills what still runs, waits, and forgets it
 
 
 def snapshot(home):

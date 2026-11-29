@@ -13,6 +13,8 @@ import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[2] / 'tools'))
+import checkrun  # noqa: E402  the programs a run starts stop with it, a signal included (W908)
 MODEL = HERE / 'models' / 'PY_S1Bf_bench.ode'
 DISPLAY = os.environ.get('W248_DISPLAY', ':77')  # W248: one display per concurrent run
 TICK = os.sysconf('SC_CLK_TCK')
@@ -88,16 +90,16 @@ def measure(binary, keep=None, steady_only=False, model=MODEL, home=None, limit=
     home = Path(home)
     model = Path(model)
     shutil.copy(model, work)
-    xvfb = subprocess.Popen(['Xvfb', DISPLAY, '-screen', '0', '1600x1200x24', '-nolisten', 'tcp'],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    xvfb = checkrun.launch(['Xvfb', DISPLAY, '-screen', '0', '1600x1200x24', '-nolisten', 'tcp'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     xpp = None
     out = {} if out is None else out
     try:
         wait_display()
         env = {**os.environ, 'DISPLAY': DISPLAY, 'HOME': str(home), 'LC_ALL': 'C'}
         log = work / 'xppaut.log'
-        xpp = subprocess.Popen([binary, model.name], cwd=work, env=env, stdout=open(log, 'w'),
-                               stderr=subprocess.STDOUT)
+        xpp = checkrun.launch([binary, model.name], cwd=work, env=env, stdout=open(log, 'w'),
+                              stderr=subprocess.STDOUT)
         main_win = window('XPP')
         keys(main_win, 'f', 'a')
         auto_win = window('AUTO')
@@ -122,9 +124,8 @@ def measure(binary, keep=None, steady_only=False, model=MODEL, home=None, limit=
         raise
     finally:
         for p in (xpp, xvfb):
-            if p is not None and p.poll() is None:
-                p.kill()
-                p.wait()
+            if p is not None:
+                checkrun.stop(p)
         if keep:
             shutil.copytree(work, keep, dirs_exist_ok=True)
         shutil.rmtree(work)
