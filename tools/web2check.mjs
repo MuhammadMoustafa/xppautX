@@ -5363,6 +5363,9 @@ async function navigationCheck() {
         JSON.stringify(await S(`[s.commandForm, __xpp.sentFrom(${pre}), s.ask]`)));
       await key('Escape');
       await until('!s.busy && !s.ask', 'export cancelled');
+      const error = await cdp.eval(`document.querySelector('.error-dialog')?.textContent ?? null`);
+      check(`W923: ${cmd} with ${argument} ${value}: cancelled, no error left open`, error === null, JSON.stringify(error));
+      if (error !== null) await closeErrors();
     }
   }
   await menuRun('run.initial');
@@ -5372,6 +5375,9 @@ async function navigationCheck() {
   await menuRun('window.set_simultaneous_plot', {enabled:true});
   check('W517: boolean form sends a boolean', await until(`!s.busy && s.plots.simultaneous === true`, 'boolean form'));
   await menuRun('window.set_simultaneous_plot', {enabled:false});
+  /* the menu bar is clicked next: its form must be closed and its command done first (W923: on macOS the click on File
+     landed while it closed and opened nothing) */
+  await requireUntil(`!s.busy && s.plots.simultaneous === false && !s.commandForm && !s.optionsPanel`, 'the last menu command');
   await menuBarCheck();
 }
 
@@ -5495,8 +5501,11 @@ async function menuBarCheck() {
   const press = async sel => {const {x, y} = await center(sel); await click(x, y); await rendered();};
   const point = async sel => {const {x, y} = await center(sel); await mouse('mouseMoved', x, y); await rendered();};
   const focusedTop = () => cdp.eval(`document.activeElement.closest('[data-top-menu]')?.dataset.topMenu ?? null`);
+  const before = await topOpen();
+  const {x, y} = await center('[data-top-menu=File] > summary');
+  const hit = await cdp.eval(`(e => e ? e.tagName + '.' + e.className + ' ' + (e.textContent ?? '').trim().slice(0, 40) : null)(document.elementFromPoint(${x}, ${y}))`);
   await press('[data-top-menu=File] > summary');
-  check('W634: clicking File opens File', JSON.stringify(await topOpen()) === '["File"]', JSON.stringify(await topOpen()));
+  check('W634: clicking File opens File', JSON.stringify(await topOpen()) === '["File"]', JSON.stringify({open: await topOpen(), before, hit}));
   await press('[data-top-menu=Analysis] > summary');
   check('W634: clicking Analysis with File open leaves only Analysis open', JSON.stringify(await topOpen()) === '["Analysis"]', JSON.stringify(await topOpen()));
   await point('[data-top-menu=Plot] > summary');
