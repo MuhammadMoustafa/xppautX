@@ -15,8 +15,6 @@
 #include <string>
 #include <string_view>
 
-#include "xpp_error.h"
-
 namespace xpp::http {
 
 /* a socket as the server holds it: an int's range on POSIX, Winsock's SOCKET (a pointer-sized integer) on Windows */
@@ -51,9 +49,9 @@ bool make_log_pipe(std::array<int, 2> &fds);
 int dup_fd(int fd);
 int dup2_fd(int from, int to);
 long read_fd(int fd, char *buf, std::size_t n);
-/* the bytes of the token from the system's random source; a failure is an error the server reports and does not start
-   after: there is no weaker source to fall back to (a token a local user can guess guards every route) */
-xpp::Result<> random_bytes(std::span<unsigned char> out);
+/* the bytes of the token from the system's random source; false when it failed, and the server does not start: there is no
+   weaker source to fall back to (a token a local user can guess guards every route) */
+bool random_bytes(std::span<unsigned char> out);
 /* ends the process at once, whatever the core's thread holds (exit() would run at_exit and wait on a lock) */
 [[noreturn]] void end_process();
 

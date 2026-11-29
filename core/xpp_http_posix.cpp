@@ -4,9 +4,7 @@
 #include "xpp_process.h"
 
 #include <algorithm>
-#include <cerrno>
 #include <cstdlib>
-#include <cstring>
 #include <string>
 #include <vector>
 
@@ -106,18 +104,16 @@ int dup2_fd(int from, int to) { return dup2(from, to); }
 
 long read_fd(int fd, char *buf, std::size_t n) { return read(fd, buf, n); }
 
-xpp::Result<> random_bytes(std::span<unsigned char> out)
+bool random_bytes(std::span<unsigned char> out)
 {
     /* getentropy: the kernel's random source (getrandom(2) on Linux, at most 256 bytes a call); it fails, never falls back */
     constexpr std::size_t GETENTROPY_MAX = 256;
     for (std::size_t done = 0; done < out.size();) {
         const std::size_t n = std::min(GETENTROPY_MAX, out.size() - done);
-        if (getentropy(out.data() + done, n) != 0)
-            return xpp::fail("the HTTP server", std::string("the system's random source failed (") + std::strerror(errno) +
-                                                    "), so no token can be made and the server does not start");
+        if (getentropy(out.data() + done, n) != 0) return false;
         done += n;
     }
-    return {};
+    return true;
 }
 
 void end_process() { _exit(0); }

@@ -1075,9 +1075,8 @@ xpp::Result<> make_token()
     static constexpr std::string_view hex = "0123456789abcdef";
     constexpr size_t TOKEN_BYTES = 16; /* 128 random bits authenticate local browser requests */
     std::array<unsigned char, TOKEN_BYTES> bytes{};
-    if (std::getenv("XPP_HTTP_FAIL_TOKEN"))
-        return xpp::fail("the HTTP server", "the system's random source failed (XPP_HTTP_FAIL_TOKEN), so no token can be made and the server does not start");
-    if (xpp::Result<> drawn = random_bytes(bytes); !drawn) return drawn;
+    if (std::getenv("XPP_HTTP_FAIL_TOKEN") || !random_bytes(bytes))
+        return xpp::fail("the HTTP server", "the system's random source failed, so no token can be made and the server does not start");
     std::string token;
     for (unsigned char b : bytes) {
         token += hex[b >> 4];
