@@ -78,6 +78,11 @@ Fork of XPPAUT 8.x being modernized. See README.md for the plan and layout.
   workloads whose keys it changes, in the same results folder, never a new one). No heavy job of any kind runs while a timed series runs. Every issue and
   fix found goes into the final report's "Issues found and fixes made" (make_report.py's
   SERIES_CARDS) (maintainer, 2026-10-20/21).
+- A timed run waits for green CI (maintainer, 2026-11-29: "Don't start pass before confirming that ci is green"): a comparison pass or
+  any timed series starts only after the CI run of the commit its binary is built from has completed green on every job; a local
+  verify.sh is not CI. A comparison series is five complete passes (W902), and between pass 1 and pass 2 the code is audited
+  (architecture, duplication, quality, performance), its findings carded and done, then a pass is run and compared (maintainer,
+  2026-11-28/29).
 - A release ships with every problem its runs found closed (maintainer, 2026-11-17: "any problems
   detected by the release should be closed before the release"): a failure or a FLAKY in the release
   run or in CI on its commit holds the release; each gets its card, is fixed and merged, and the tag
