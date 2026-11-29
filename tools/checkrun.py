@@ -24,6 +24,7 @@ owned = []  # Popen objects this check started and has not stopped
 folders = []  # scratch folders the check made that go with it (own_folder)
 hooked = False
 swept = False
+record_lock = threading.RLock()  # a check's threads launch and stop side by side (autoxcompare's pool): one record update at a time
 
 
 def record_path():
@@ -107,8 +108,9 @@ def launch(argv, **kwargs):
     else:
         kwargs.setdefault('start_new_session', True)
     proc = subprocess.Popen(argv, **kwargs)
-    owned.append(proc)
-    save()
+    with record_lock:
+        owned.append(proc)
+        save()
     return proc
 
 
@@ -122,16 +124,18 @@ def stop(proc):
             proc.stdin.close()
         except OSError:
             pass
-    if proc in owned:
-        owned.remove(proc)
-    save()
+    with record_lock:
+        if proc in owned:
+            owned.remove(proc)
+        save()
 
 
 def cleanup():
     """stops every program this check started and removes its record (atexit, the signal handler; idempotent)"""
     for proc in list(owned):
         stop(proc)
-    save()
+    with record_lock:
+        save()
     for path in folders:
         shutil.rmtree(path, ignore_errors=True)
     folders.clear()

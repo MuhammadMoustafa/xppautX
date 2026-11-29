@@ -1,6 +1,6 @@
 """Unit tests of tools/checkrun.py (W901): a check's started programs stop with the check, and a dead check's are
 stopped by the next run. Real child processes; no xppautX."""
-import json, os, signal, subprocess, sys, tempfile, unittest
+import json, os, shutil, signal, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +28,7 @@ class Stops(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix='checkrun-test')
         checkrun.RECORD_DIR = self.dir
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
 
     def test_normal_exit_stops_the_program(self):
         # the check ends on its own: atexit stops what it started
@@ -35,6 +36,18 @@ class Stops(unittest.TestCase):
         child = int(parent.stdout.readline())
         parent.wait(timeout=SAFETY_SECONDS)
         self.assertTrue(gone(child), 'the program of a check that ended normally is still running')
+
+    def test_threads_launch_and_stop_side_by_side(self):
+        # autoxcompare's pool launches and stops from several threads at once: every update of the one record must succeed
+        # (verify.sh 2026-11-28: "File exists" from two threads' saves crossing), and the record names what still runs
+        from concurrent.futures import ThreadPoolExecutor
+        short = [sys.executable, '-c', 'pass']
+        def one(_):
+            checkrun.stop(checkrun.launch(short))
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(one, range(64)))
+        self.assertEqual(checkrun.owned, [])
+        self.assertFalse(os.path.exists(checkrun.record_path()), 'a record is left with nothing running')
 
     @unittest.skipIf(checkrun.WINDOWS, 'SIGTERM is not a signal Windows delivers to a process')
     def test_sigterm_stops_the_program_and_keeps_the_signal(self):
