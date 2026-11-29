@@ -1093,9 +1093,7 @@ xpp::Result<> make_token()
     std::array<unsigned char, TOKEN_BYTES> bytes{};
     if (std::getenv("XPP_HTTP_FAIL_TOKEN") || !random_bytes(bytes))
         return xpp::fail("the HTTP server", "the system's random source failed, so no token can be made and the server does not start");
-    std::string token;
-    for (unsigned char b : bytes) xpp::append_hex(token, b);
-    srv.token = token;
+    srv.token = xpp::hex(bytes);
     return {};
 }
 
