@@ -7962,12 +7962,12 @@ def check_data_formats():
     f32 = lambda v: struct.unpack('<f', struct.pack('<f', float(v)))[0]
     read = lambda d, n: open(os.path.join(d, n), 'rb').read() if os.path.exists(os.path.join(d, n)) else b''
 
-    def table_cmd(cmd, **kw):
-        """a browser command, a File exists? Overwrite ask answered yes"""
+    def table_cmd(cmd, limit=20 * SLOW, **kw):
+        """a browser command, a File exists? Overwrite ask answered yes; `limit` is the hang limit of its wait"""
         snd(cmd=cmd, **kw)
         got = []
         while True:
-            evs, e = col(lambda e: e.get('ev') == 'ask' or is_done(e), timeout=20 * SLOW)
+            evs, e = col(lambda e: e.get('ev') == 'ask' or is_done(e), timeout=limit)
             got += evs
             if e is None or e.get('kind') != 'choice':
                 return got, e
@@ -8085,11 +8085,14 @@ def check_data_formats():
             for _ in range(513):
                 g.write(zeros)
         open(os.path.join(r, 'evil_seed.csv'), 'w').write('# seed 1e300\nx\n1\n')
+        # the core inflates bomb.csv.gz to its 512 MB limit before it refuses: 14 s under TSan, 48 s with the
+        # machine busy (W922), so this wait is a hang limit, far above that, never a speed budget
+        bomb_limit = 300 * SLOW
         for name, why in [('evil_cols.npz', 'more than 4096 columns'), ('evil_dim.npz', 'too large to count'),
                           ('evil_seed.npz', 'seed.npy: its seed is not a whole number'),
                           ('bomb.csv.gz', 'expands to more than 536870912 bytes'),
                           ('evil_seed.csv', 'its seed is not a whole number')]:
-            evs, _ = table_cmd('data.load', file=name)
+            evs, _ = table_cmd('data.load', limit=bomb_limit, file=name)
             refused = [e for e in evs if e.get('ev') in ('session.message', 'done') and e.get('error')]
             check('Load refuses %s with its name and why' % name,
                   len(refused) == 1 and name in refused[0]['error'] and why in refused[0]['error'],
