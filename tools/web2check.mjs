@@ -7936,7 +7936,7 @@ async function openingCheck() {
     await cdp.eval(`window.__updateRequests === 0 && !document.querySelector('[data-update-notice]')`));
   writePrefs(false);
   await reopen(); await settled();
-  check('updates: with the switch off no check is made at opening', await cdp.eval('window.__updateRequests === 0'));
+  check('updates: with the switch off no check is made at opening', await cdp.eval('window.__updateRequests === 0'), JSON.stringify(await cdp.eval('[window.__updateStacks, __xpp.sent().map(c => c.cmd), __xpp.log().slice(-12).map(l => l.text)]')));
   await cdp.eval(`sessionStorage.removeItem('__updateAnswer'); true`);
 }
 
@@ -8301,6 +8301,7 @@ async function sessionAttempt(ode, fn, expected, attempts) {
         if (!asksList && url !== api + '/latest') return originalFetch(url, options);
         window.__updateRequests++;
         window.__updateAsked = url;
+        (window.__updateStacks ||= []).push(new Error().stack);
         if (window.__updateAnswer === 'pending') {
           options.signal.addEventListener('abort', () => { window.__pendingAborted = true; }, {once: true});
           const response = await new Promise(resolve => { window.__finishUpdate = resolve; });
