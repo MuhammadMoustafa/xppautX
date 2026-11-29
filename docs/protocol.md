@@ -1884,6 +1884,25 @@ stalled upload holds up no command, `run.stop` above all; two POSTs in flight at
 once may therefore reach the core in either order, and a client that needs
 its order sends the next one once the last was answered, as the page does.
 
+The token is 128 random bits from the system's random source (`getentropy`,
+`rand_s` on Windows), made once at start, and it is the only thing that
+authenticates a request to `/events`, `/cmd`, `/leave`, `/files` and
+`/download`: a missing or wrong one gets `403` before anything else is read. It
+travels in the query (`?t=`) because the window and the system browser open the
+page by its address, and a browser's `EventSource` cannot send headers, so the
+address that carries it is the one channel both have. It is printed on the
+`XPP:` line and is then in the browser's address bar and history, the user's
+own; the window's title shows the model's name, not the address. The server
+listens on 127.0.0.1 only, so another machine cannot reach it, and a page on
+another site cannot read the token (the same-origin policy), so it reaches a
+request only from this user's browser or a program the user runs. If the
+system's source fails, xppautX logs why and exits without opening its port: it
+never falls back to a weaker source.
+
+A request target (the path and query together) over 1023 bytes is refused with
+`414 URI Too Long`, whole; it is never cut to a shorter path that might match
+something. An unknown method is `405`.
+
 A client may number its commands (W124): `/cmd?t=TOKEN&p=PAGE&n=N`, `PAGE`
 its own id (1 to 64 letters, digits, `-` or `_`; the page uses 32 random hex
 digits, new on every load) and `N` 1, 2, ... in the order it sends them. A

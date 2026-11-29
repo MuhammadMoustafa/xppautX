@@ -20,6 +20,7 @@
 #include "xpp_http_internal.h"
 #include <cerrno>
 #include <cstdint>
+#include <cstdlib>
 #include "event_registry.h"
 #include "xpp_assets.h"
 #include "xpp_inbox.h"
@@ -472,7 +473,9 @@ constexpr int SEND_SECONDS = 10; /* a client that stops reading is dropped rathe
    for its head only (closing on an unread head loses the 503 on Windows):
    a silent one may hold up the next accept this long, never RECV_SECONDS */
 constexpr int REFUSED_HEAD_SECONDS = 1; /* bound the accept thread wait when connection slots are exhausted */
-constexpr size_t METHOD_MAX = 7, TARGET_MAX = 1023; /* longer is cut, as sscanf's %7s %1023s did */
+/* a longer request target is refused with 414, never cut: the page's own targets (a file name with its token and query) are far
+   shorter, so this is room, not a buffer; the head (HEAD_MAX) bounds the rest. An unknown method is refused with 405 */
+constexpr size_t TARGET_MAX = 1023;
 
 struct Request {
     sock_t s = INVALID_SOCK;
@@ -510,14 +513,13 @@ std::optional<std::string> header(const Request &q, std::string_view name)
     return std::nullopt;
 }
 
-/* the next blank-separated word of `rest`, at most `max` characters (what
-   sscanf's %Ns reads); false when there is none */
-bool scan_word(std::string_view &rest, size_t max, std::string &out)
+/* the next blank-separated word of `rest`, whole (never cut: a caller refuses a word it does not take); false when there is none */
+bool scan_word(std::string_view &rest, std::string &out)
 {
     size_t i = 0;
     while (i < rest.size() && std::isspace(static_cast<unsigned char>(rest[i]))) i++;
     size_t k = i;
-    while (k < rest.size() && k - i < max && !std::isspace(static_cast<unsigned char>(rest[k]))) k++;
+    while (k < rest.size() && !std::isspace(static_cast<unsigned char>(rest[k]))) k++;
     if (k == i) return false;
     out.assign(rest.substr(i, k - i));
     rest.remove_prefix(k);
@@ -546,9 +548,10 @@ bool read_head(Request &q)
     if (!q.head_len) return false;
     q.body0 = q.head.data() + q.head_len;
     q.have = got - q.head_len;
-    q.head[q.head_len - 2] = 0; /* the head as a string (the body starts after it) */
-    std::string_view line(q.head.data());
-    if (!scan_word(line, METHOD_MAX, q.method) || !scan_word(line, TARGET_MAX, q.target)) return false;
+    /* the request line: up to its first line break, so a request line with no target does not read the first header */
+    std::string_view head(q.head.data(), q.head_len);
+    std::string_view line = head.substr(0, head.find_first_of("\r\n"));
+    if (!scan_word(line, q.method) || !scan_word(line, q.target)) return false;
     std::optional<std::string> v = header(q, "content-length");
     q.has_length = v.has_value();
     if (q.has_length) {
@@ -854,19 +857,16 @@ void redirect(sock_t s, std::string_view location)
                             location));
 }
 
-constexpr size_t ASSET_PATH_MAX = 511; /* a longer path is cut, and found nowhere */
-constexpr size_t LOCATION_MAX = 559; /* preserve the legacy redirect location truncation */
-
+/* the target is at most TARGET_MAX here (handle refuses a longer one), so a path or location taken from it is never cut */
 void serve_asset(Request &q)
 {
     std::string_view target = q.target;
     size_t query = target.find('?');
-    std::string path(target.substr(0, std::min(query, ASSET_PATH_MAX)));
+    std::string path(target.substr(0, path_len(target)));
     if (path == "/v1" || path.starts_with("/v1/") || path == "/v2" || path.starts_with("/v2/")) {
         std::string_view rest = path.size() > 3 && path[3] == '/' ? std::string_view(path).substr(4) : "";
         std::string location =
             xpp::format("/{}{}", rest, query == std::string_view::npos ? std::string_view() : target.substr(query));
-        if (location.size() > LOCATION_MAX) location.resize(LOCATION_MAX);
         redirect(q.s, location);
         return;
     }
@@ -951,7 +951,7 @@ void handle(sock_t s, bool connection_limited, long long head_deadline)
     }
     const bool serial = !command && !upload;
     if (serial) pthread_mutex_lock(&serve_lock);
-    if (q->target.size() >= TARGET_MAX) {
+    if (q->target.size() > TARGET_MAX) {
         reply_text(s, "414 URI Too Long", "address too long");
     } else if (q->has_length && q->length == ~0ULL) {
         reply_text(s, "400 Bad Request", "bad Content-Length");
@@ -1068,18 +1068,23 @@ void at_exit()
     pthread_mutex_unlock(&lock);
 }
 
-void make_token()
+/* the token is 128 random bits from the system's source; XPP_HTTP_FAIL_TOKEN makes that source fail, for webcheck's and modecheck's
+   check that the server then does not start (the way XPP_STORAGE_FAIL_GROW reaches a full store) */
+xpp::Result<> make_token()
 {
     static constexpr std::string_view hex = "0123456789abcdef";
     constexpr size_t TOKEN_BYTES = 16; /* 128 random bits authenticate local browser requests */
     std::array<unsigned char, TOKEN_BYTES> bytes{};
-    random_bytes(bytes);
+    if (std::getenv("XPP_HTTP_FAIL_TOKEN"))
+        return xpp::fail("the HTTP server", "the system's random source failed (XPP_HTTP_FAIL_TOKEN), so no token can be made and the server does not start");
+    if (xpp::Result<> drawn = random_bytes(bytes); !drawn) return drawn;
     std::string token;
     for (unsigned char b : bytes) {
         token += hex[b >> 4];
         token += hex[b & 15];
     }
     srv.token = token;
+    return {};
 }
 
 /* the listening socket, on this machine only; its port, or -1 */
@@ -1102,7 +1107,6 @@ std::array<int, 2> log_pipe;
 
 void start_serving(int got, bool show, bool open)
 {
-    make_token();
     srv.page_url = xpp::format("http://127.0.0.1:{}/?t={}", got, srv.token);
     if (show) print_address(srv.page_url.c_str());
 
@@ -1208,6 +1212,11 @@ void show(bool open)
 bool start(int port, bool show, bool open, const OpenableLinks &links)
 {
     if (!start_sockets()) return false;
+    /* the token first: a server that cannot make one never opens its port */
+    if (xpp::Result<> made = make_token(); !made) {
+        xpp::log(XPP_LOG_ERROR, "{}\n", made.error().text());
+        return false;
+    }
     srv.release_tag_prefix = links.release_tag_prefix;
     srv.is_about_link = links.is_about_link;
     int got = listen_on(port);

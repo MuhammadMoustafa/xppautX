@@ -192,6 +192,16 @@ esac
 if [ -e "$tmp/opened" ]; then bad "--browser --no-open opens nothing"; else pass "--browser --no-open opens nothing"; fi
 stop
 
+# W904: a token the system's random source cannot make (XPP_HTTP_FAIL_TOKEN, the injected failure) stops the start before the
+# port opens: no address is printed, the reason is logged, and the exit status is an error (no weaker source is used)
+( cd "$tmp" && XPP_HTTP_FAIL_TOKEN=1 exec uv run --locked python "$TIMEOUT_RUNNER" "$EXIT_TIMEOUT_SECONDS" "$BIN" --browser --no-open --port 0 lecar.odex < /dev/null > token.out 2>&1 )
+status=$?
+if [ $status -ne 0 ] && [ $status -lt 124 ] && grep -q 'random source failed' "$tmp/token.out" && ! grep -q '^XPP: http' "$tmp/token.out"; then
+  pass "a failed random source stops --browser before it prints an address (status $status)"
+else
+  bad "a failed random source stops --browser: status $status: $(head -c 300 "$tmp/token.out")"
+fi
+
 # --no-open is only a way of --browser: alone, or with another mode, it is a usage error naming it
 for args in "--no-open" "--no-open --server" "--no-open --silent" "--no-open --check"; do
   # shellcheck disable=SC2086 # the words are the test's own, split on purpose

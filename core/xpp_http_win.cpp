@@ -108,13 +108,16 @@ int dup2_fd(int from, int to) { return _dup2(from, to); }
 
 long read_fd(int fd, char *buf, std::size_t n) { return _read(fd, buf, static_cast<unsigned>(n)); }
 
-void random_bytes(std::span<unsigned char> out)
+xpp::Result<> random_bytes(std::span<unsigned char> out)
 {
+    /* rand_s: the CRT's wrapper over the system's random source (RtlGenRandom), which reports its failure, never falls back */
     for (unsigned char &b : out) {
         unsigned int v = 0;
-        rand_s(&v);
+        if (rand_s(&v) != 0)
+            return xpp::fail("the HTTP server", "the system's random source failed, so no token can be made and the server does not start");
         b = static_cast<unsigned char>(v);
     }
+    return {};
 }
 
 void end_process()

@@ -127,6 +127,16 @@ with socket.create_connection(('127.0.0.1', port), timeout=head_wait) as trickle
     check('a trickling head is closed before it is complete', closed)
 check('a complete head still serves the page after the head deadline check', get('/')[0] == 200)
 
+# W904: a request target is served whole up to TARGET_MAX bytes and refused whole with 414 beyond, never cut. The limit is read
+# from the owner, so changing it cannot silently weaken these checks.
+target_max = int(re.search(r'constexpr size_t TARGET_MAX = (\d+);', http_source).group(1))
+asset_pad = 'x' * (target_max - len('/app.js?'))
+check('a request target of exactly TARGET_MAX bytes is served (W904)', get('/app.js?' + asset_pad)[0] == 200)
+check('a request target one byte over TARGET_MAX is refused with 414, not cut (W904)',
+      get('/app.js?' + asset_pad + 'x')[0] == 414)
+check('a long target with a valid token is refused with 414, not cut (W904)',
+      get('/events?t=' + token + '&' + 'x' * target_max)[0] == 414)
+
 
 def held_request(method, path, length):
     s = socket.create_connection(('127.0.0.1', port), timeout=20)

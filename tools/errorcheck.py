@@ -85,6 +85,9 @@ ALLOWED = [
     ('core/xpp_math.cpp', r'Fourier transform of', 'pocketfft out of memory: the process exits'),
     ('core/ui_json.cpp', r'cannot start the input thread', 'the system refused a thread'),
     ('core/xpp_http.cpp', r'cannot open a port', 'the system refused a port'),
+    ('core/xpp_http.cpp', r'random source failed', 'the system refused its random source (W904)'),
+    ('core/xpp_http_posix.cpp', r'random source failed', 'the system refused its random source (W904)'),
+    ('core/xpp_http_win.cpp', r'random source failed', 'the system refused its random source (W904)'),
     ('core/xppautx_main.cpp', r'usage: xppautX --convert', "the command line's usage"),
     ('core/xppautx_main.cpp', r'usage: xppautX --check', "the command line's usage"),
 ]

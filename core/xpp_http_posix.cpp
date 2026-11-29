@@ -3,9 +3,10 @@
 #include "xpp_http_internal.h"
 #include "xpp_process.h"
 
+#include <algorithm>
+#include <cerrno>
 #include <cstdlib>
-#include <ctime>
-#include <fstream>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <signal.h>
+#include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/types.h>
@@ -104,13 +106,18 @@ int dup2_fd(int from, int to) { return dup2(from, to); }
 
 long read_fd(int fd, char *buf, std::size_t n) { return read(fd, buf, n); }
 
-void random_bytes(std::span<unsigned char> out)
+xpp::Result<> random_bytes(std::span<unsigned char> out)
 {
-    std::ifstream f("/dev/urandom", std::ios::binary);
-    if (!f.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(out.size()))) {
-        srand(static_cast<unsigned>(time(nullptr)) ^ static_cast<unsigned>(getpid()));
-        for (unsigned char &b : out) b = static_cast<unsigned char>(rand());
+    /* getentropy: the kernel's random source (getrandom(2) on Linux, at most 256 bytes a call); it fails, never falls back */
+    constexpr std::size_t GETENTROPY_MAX = 256;
+    for (std::size_t done = 0; done < out.size();) {
+        const std::size_t n = std::min(GETENTROPY_MAX, out.size() - done);
+        if (getentropy(out.data() + done, n) != 0)
+            return xpp::fail("the HTTP server", std::string("the system's random source failed (") + std::strerror(errno) +
+                                                    "), so no token can be made and the server does not start");
+        done += n;
     }
+    return {};
 }
 
 void end_process() { _exit(0); }
