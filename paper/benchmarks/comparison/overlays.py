@@ -23,6 +23,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from common import TOOLS, done_attempts, save  # puts tools/ on sys.path
+from exportcompare import read_table
 import autoxcompare
 from odex_model import Odex
 
@@ -119,7 +120,7 @@ def column_names(folder, columns):
 
 
 def load(path):
-    data = np.loadtxt(path, ndmin=2)
+    data = np.array(read_table(path), ndmin=2)
     if data.shape[0] < 2:
         raise ValueError('%s: fewer than two rows' % path)
     return data

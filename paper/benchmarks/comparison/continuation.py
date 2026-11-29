@@ -15,8 +15,8 @@ import traceback
 from types import SimpleNamespace
 
 from common import (BENCH, REPO, TOOLS, before_series, command, foreign_rerun, derived_program_sha, earlier_context, environment, executable_sha,
-                    counted_for, initialize, link_tree, mark_reused, measure_sha, on_full_clock, progress, module, parser, reachable_sha, repetitions, rotation,
-                    save, selected, sha, short_home, summarize, tracked_text, tree_sha, write_plan, W809_NAMES)
+                    bytes_sha, counted_for, initialize, json_sha, link_tree, mark_reused, measure_sha, on_full_clock, progress, module, parser, reachable_sha, repetitions, rotation,
+                    save, selected, sha, short_home, stop_here, summarize, tracked_text, tree_sha, write_plan, W809_NAMES)
 import autoxcompare as comparison
 import auto_reference as reference
 from comparison_measure import RunClock, process_cpu
@@ -275,7 +275,7 @@ def gate(name, d, native_result, refs):
 def pilot_gate(a, name, mode, d, initial, refs, out, tag):
     """gate() of the pilots, kept in the attempt's folder under a key of everything it reads (the description, xppautX's
     pilot and the references); an attempt reusing the pilots takes the earlier result for the same key (#525)."""
-    key = hashlib.sha256(json.dumps([name, d, hashlib.sha256(initial['data']).hexdigest(), initial['ranges'], refs], sort_keys=True).encode()).hexdigest()
+    key = json_sha([name, d, bytes_sha(initial['data']), initial['ranges'], refs])
     for folder in [out] + ([a.reuse / name / mode] if a.reuse else []):
         kept = folder / ('pilot-gate-%s.json' % tag)
         if kept.exists() and json.loads(kept.read_text())['key'] == key:
@@ -621,7 +621,7 @@ TRACKED = (('tools/autoxcompare.py', ('compute',)), ('tools/xppclient.py', ('Ser
 @functools.cache
 def measure_key(commit=None):
     # xppautX's measurement code: the tracked files' reachable parts (as of `commit`, or now) and this driver's own function.
-    tracked = [(path, (hashlib.sha256(tracked_text(path, commit).encode()).hexdigest() if roots is None
+    tracked = [(path, (bytes_sha(tracked_text(path, commit).encode()) if roots is None
                        else reachable_sha(tracked_text(path, commit), roots)).encode()) for path, roots in TRACKED]
     return tree_sha([('tracked', tree_sha(tracked).encode()), ('local', measure_sha(native).encode())])
 
@@ -644,7 +644,7 @@ def description_sha(d, engine):
         for key in ('auto', 'autox'):  # 'auto' in a description written before W599 renamed it
             if key in r:
                 r['autox'] = {reference.AUTO_NAMES.get(n := W809_NAMES['continuation'].get(k, k), n): v for k, v in r.pop(key).items()}
-    return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+    return json_sha(d)
 
 
 # W575 (#640): a foreign row depends on its program, the files it is given (auto_reference's auto07p_files/xppaut_files: the
@@ -710,7 +710,7 @@ def saved_reference(folder, program, d):
 def reference_digest(ref):
     # A foreign row's result without the model's path, which names the attempt's folder: a row reused from another attempt
     # was otherwise never equal to a fresh one (series 22h, 2026-10-23)
-    return hashlib.sha256(json.dumps({k: v for k, v in ref.items() if k != 'model'}, sort_keys=True).encode()).hexdigest()
+    return json_sha({k: v for k, v in ref.items() if k != 'model'})
 
 
 def row_key(a, engine, d, start, row, cpus, exact=None):
@@ -1047,7 +1047,7 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                     else:
                         import_foreign(source, folder, program, fd, inputs)
                     agreement = json.loads((folder / 'gate.json').read_text())
-                    digest = (hashlib.sha256((folder / 'diagram.csv').read_bytes()).hexdigest() if program == 'xppautx' else
+                    digest = (bytes_sha((folder / 'diagram.csv').read_bytes()) if program == 'xppautx' else
                               reference_digest(json.loads((folder / 'reference.json').read_text())))
                     progress(a, '%s/%s: row %s REUSED from %s: program, measurement code, inputs and options unchanged' % (name, mode, label, a.reuse))
                     if rep > 0:
@@ -1063,8 +1063,8 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                         progress(a, '%s/%s: row %s runs fresh: %s' % (name, mode, label, source))
                     if program == 'xppautx':
                         result = on_full_clock(a, folder, lambda: native(a, run_d, folder, threads, events, jac, True))  # W888, W890
-                        agreement = gate(name, run_d, result, repeat_references(run_d, refs)) if rep == 0 else dict(passed=hashlib.sha256(result['data']).hexdigest() == baselines[label])
-                        digest = hashlib.sha256(result['data']).hexdigest()
+                        agreement = gate(name, run_d, result, repeat_references(run_d, refs)) if rep == 0 else dict(passed=bytes_sha(result['data']) == baselines[label])
+                        digest = bytes_sha(result['data'])
                     else:
                         ref, result = foreign(a, fd, program, inputs, folder, True, exact=exact_c if exact else None)
                         # the digest of the file as saved, as a reused row's is (W562, D1): ref was rewritten by checked_reference
@@ -1118,12 +1118,6 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
         os.sched_setaffinity(0, original_affinity)
 
 
-def stop_here(a, records, failed, driver_failures, name, why):
-    progress(a, 'STOPPED at %s: %s' % (name, why))
-    save(a.out / 'completion.json', dict(check=a.check, failed_gates=failed, driver_failures=driver_failures, measured_rows=len(records), stopped_at=name, why=why))
-    sys.exit('stopped at %s (--stop-on-failure): %s' % (name, why))
-
-
 def main():
     p = parser(__doc__)
     p.add_argument('--window-of', type=Path, help='W902: an earlier attempt whose chosen windows this run takes (a pass after the first takes pass 1\'s), in place of --reuse\'s for them')
@@ -1144,14 +1138,16 @@ def main():
             if not workload(a, name, d, targets, timed, records, mode):
                 failed.append(unit)
                 if a.stop_on_failure:
-                    stop_here(a, records, failed, driver_failures, unit, 'not equal work, see the differences above')
+                    stop_here(a, unit, 'not equal work, see the differences above', check=a.check, failed_gates=failed, driver_failures=driver_failures,
+                              measured_rows=len(records))
         except Exception as e:
             failed.append(unit)
             driver_failures.append(unit)
             save(a.out / name / 'failure.json', dict(error=str(e), type=type(e).__name__, traceback=traceback.format_exc()))
             progress(a, 'FAILED %s: %s' % (unit, e))
             if a.stop_on_failure:
-                stop_here(a, records, failed, driver_failures, unit, '%s: %s' % (type(e).__name__, e))
+                stop_here(a, unit, '%s: %s' % (type(e).__name__, e), check=a.check, failed_gates=failed, driver_failures=driver_failures,
+                              measured_rows=len(records))
     save(a.out / 'completion.json', dict(check=a.check, failed_gates=failed, driver_failures=driver_failures, measured_rows=len(records)))
     # A refused workload means missing measurements: the unit is not done.
     if failed:

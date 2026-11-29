@@ -17,7 +17,6 @@ Rerun this one command whenever tools/python-integration changes and the record 
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -26,7 +25,7 @@ import subprocess
 import sys
 import tempfile
 
-from common import EQUIVALENCE, REPO, python_sha, tree_sha
+from common import EQUIVALENCE, REPO, python_sha, sha, tree_sha
 
 W617_COMMIT = '9885a178ae3ab8f365c49ed62d2d723aad727ded'  # the commit W617's runs were made at (its provenance.json)
 RUN_SECONDS = 120  # a run longer than this on either tree is cut to a prefix: the proof is of bytes, not of speed
@@ -57,10 +56,6 @@ else:
 def program_sha(tree):
     # W617's key of the Python arm: its files alone (today's python_sha adds the options schema's defaults, W804)
     return tree_sha((f.name, f.read_bytes()) for f in (Path(tree) / 'tools' / 'python-integration').glob('*.py'))
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def run(argv, folder):

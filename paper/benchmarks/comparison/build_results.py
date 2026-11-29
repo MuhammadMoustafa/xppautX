@@ -9,30 +9,11 @@ copied as a link, a dangling one is an error, and an existing `--to` is refused 
 The tree is built in a sibling folder and renamed into place at the end, so a failed build leaves no `--to`.
 """
 import argparse
-import os
 import shutil
 import sys
 from pathlib import Path
 
-
-def link_tree(source: Path, target: Path, visiting: set[Path]) -> int:
-    """Hard-link every file under `source` (directory symlinks followed) into `target`; return the file count."""
-    real = source.resolve(strict=True)
-    if real in visiting:
-        raise ValueError(f'{source}: a directory link loops back to {real}')
-    visiting.add(real)
-    target.mkdir()
-    count = 0
-    for entry in sorted(os.scandir(source), key=lambda e: e.name):
-        path = Path(entry.path)
-        resolved = path.resolve(strict=True)  # a dangling link raises here: an error, never skipped
-        if resolved.is_dir():
-            count += link_tree(path, target / entry.name, visiting)
-        else:
-            os.link(resolved, target / entry.name)
-            count += 1
-    visiting.discard(real)
-    return count
+from common import link_tree  # the one hard-link rule of the comparison (directory links followed, a dangling or looping one refused)
 
 
 def main() -> int:
@@ -47,7 +28,7 @@ def main() -> int:
     if partial.exists():
         raise SystemExit(f'{partial} exists (a failed build): remove it yourself, then rerun')
     try:
-        count = link_tree(source, partial, set())
+        count = link_tree(source, partial)
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True)  # only what this run just made
         raise

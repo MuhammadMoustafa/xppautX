@@ -35,7 +35,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'python'))  # the Client (W763)
 sys.path.insert(0, str(REPO / 'tools'))  # exportcompare: the one comparison of rows
 
-from exportcompare import first_difference  # noqa: E402
+from exportcompare import first_difference, read_csv, read_table  # noqa: E402
 
 # the most rows one data.page request returns (docs/protocol.md: data.page's count, at most 2000)
 PAGE_ROWS = 2000
@@ -62,18 +62,6 @@ def parameter_text(text, name, value):
     if changed != 1:
         raise ValueError('the model has %d "par" values named %s, not one' % (changed, name))
     return '\n'.join(lines)
-
-
-def read_table(path):
-    """output.dat's rows as numbers"""
-    return [[float(v) for v in line.split()] for line in Path(path).read_text().splitlines() if line.strip()]
-
-
-def read_csv(path):
-    """a script's CSV: (the columns' names, its rows as numbers)"""
-    with open(path, newline='') as f:
-        rows = list(csv.reader(f))
-    return rows[0], [[float(v) for v in r] for r in rows[1:]]
 
 
 def import_script(path, name):
@@ -201,7 +189,7 @@ class Script(Arm):
         self.module.run()
 
     def rows_after(self, i):
-        return read_csv(self.output)[1]
+        return [[float(v) for v in r] for r in read_csv(self.output)[1:]]
 
 
 class Numba(Script):

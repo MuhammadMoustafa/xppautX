@@ -1,7 +1,6 @@
 #!/usr/bin/env -S uv run --locked python
 """Integration studies, serial process protocol; reuse W238, W241 and W427."""
 import gzip
-import hashlib
 import json
 import math
 import os
@@ -14,14 +13,15 @@ import sys
 import traceback
 
 from common import (BENCH, INPUT_SUFFIXES, HERE, LONG_RUN_REASON, LONG_RUN_SECONDS, REPO, TOOLS, before_series, progress, command, derived_key, earlier_context, earlier_program, environment,
-                    counted_first, counted_for, initialize, is_long, link_tree, mark_reused, measure_sha, module, on_full_clock, parser, program_inputs, repetitions, required_repetitions,
-                    reuse_key, rotation, save, selected, sha, short_home, summarize, wanted, write_plan)
+                    bytes_sha, counted_first, counted_for, initialize, is_long, link_tree, mark_reused, measure_sha, module, on_full_clock, parser, program_inputs, repetitions, required_repetitions,
+                    reuse_key, rotation, save, selected, sha, short_home, stop_here, summarize, wanted, write_plan)
 
 screen = module('screen', BENCH / 'five-model-screen/screen.py')
 scaling = module('scaling', BENCH / 'size-scaling/scaling.py')
 PYTHON = TOOLS / 'python-integration'
 sys.path.insert(0, str(PYTHON))
 from odex_model import Odex
+from exportcompare import read_table
 
 from numerics import legacy_method_key, method_rows, numerics_of
 
@@ -198,7 +198,7 @@ def python_verdict(a, model, left, right):
     import numpy as np
     from driver import load, Run
     from numerics import defaults as python_defaults  # the numerics the Python side starts from, read from the options schema (W804)
-    code = hashlib.sha256(b''.join(f.read_bytes() for f in sorted(PYTHON.glob('*.py'))) + json.dumps(python_defaults(), sort_keys=True).encode()).hexdigest()
+    code = bytes_sha(b''.join(f.read_bytes() for f in sorted(PYTHON.glob('*.py'))) + json.dumps(python_defaults(), sort_keys=True).encode())
     key = dict(xppautx=sha(left / 'output.dat'), python=sha(right / 'output.dat'), model=sha(model.with_suffix('.odex')),
                code=code)
     name = model.parent.name + '.json'
@@ -208,9 +208,9 @@ def python_verdict(a, model, left, right):
             return json.loads(cached.read_text())['verdict']
     check = module('python_agreement', PYTHON / 'check.py')
     m, n = load(model.with_suffix('.odex'))
-    rows = np.loadtxt(right / 'output.dat', ndmin=2).astype(np.float32)
+    rows = np.array(read_table(right / 'output.dat'), ndmin=2).astype(np.float32)
     run = Run(rows, ['t'] + m.states + m.aux_names, rows[:, 0].tolist(), None)
-    verdict = list(check.judge(m, n, n.method, run, np.loadtxt(left / 'output.dat', ndmin=2)))
+    verdict = list(check.judge(m, n, n.method, run, np.array(read_table(left / 'output.dat'), ndmin=2)))
     save(a.out / 'gates' / 'python-judge' / name, dict(key=key, verdict=verdict))
     return verdict
 
@@ -432,13 +432,6 @@ def series(a, source, name, records, *args, **kwargs):
     if finished and a.timed and len(records) > start and not (a.out / 'done' / (name + '.json')).exists():
         save(a.out / 'done' / (name + '.json'), dict(records=records[start:]))
     return allowed
-
-
-def stop_here(a, records, driver_failures, name, why):
-    progress(a, 'STOPPED at %s: %s' % (name, why))
-    summarize(records, a.out, counted=counted_for(a))
-    save(a.out / 'completion.json', dict(passed=False, check=a.check, rows=len(records), driver_failures=driver_failures, stopped_at=name, why=why))
-    sys.exit('stopped at %s (--stop-on-failure): %s' % (name, why))
 
 
 def effective_numerics(model):
@@ -1071,14 +1064,16 @@ def main():
             ok = series(a, source, name, records, method, native_only)
             passed &= ok
             if a.stop_on_failure and not ok:
-                stop_here(a, records, driver_failures, name, 'not equal work, see the log above')
+                summarize(records, a.out, counted=counted_for(a))
+                stop_here(a, name, 'not equal work, see the log above', passed=False, check=a.check, rows=len(records), driver_failures=driver_failures)
         except Exception as e:
             progress(a, 'FAILED %s: %s' % (name, e))
             save(a.out / 'failures' / (name + '.json'), dict(error=str(e), type=type(e).__name__, traceback=traceback.format_exc()))
             driver_failures.append(name)
             passed = False
             if a.stop_on_failure:
-                stop_here(a, records, driver_failures, name, '%s: %s' % (type(e).__name__, e))
+                summarize(records, a.out, counted=counted_for(a))
+                stop_here(a, name, '%s: %s' % (type(e).__name__, e), passed=False, check=a.check, rows=len(records), driver_failures=driver_failures)
     summarize(records, a.out, counted=counted_for(a))
     save(a.out / 'completion.json', dict(passed=passed, check=a.check, rows=len(records), driver_failures=driver_failures))
     if driver_failures or a.check and not passed:

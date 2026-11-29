@@ -24,7 +24,6 @@ usage: tools/exportcheck.py [--bin ./xppautX]
 """
 import argparse
 import ast
-import csv
 import importlib.util
 import os
 import re
@@ -34,7 +33,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from exportcompare import RELATIVE, first_difference, on_runge_kutta, with_double_storage  # noqa: E402
+from exportcompare import RELATIVE, first_difference, on_runge_kutta, read_csv, with_double_storage  # noqa: E402
 from xppclient import Checker  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -65,11 +64,6 @@ def stage(source, text_edit=None):
     return folder, name
 
 
-def read_rows(path):
-    with open(path, newline='') as f:
-        return list(csv.reader(f))
-
-
 LANGUAGES = ('python', 'python_numpy', 'python_numba')
 
 
@@ -92,7 +86,7 @@ def compare(label, source, text_edit=None, exact=False, language='python'):
         cleanup(folder)
         return None
     ours = [line.split() for line in open(os.path.join(folder, 'output.dat'), encoding='utf-8') if line.strip()]
-    rows = read_rows(csv_file)
+    rows = read_csv(csv_file)
     header, theirs = rows[0], rows[1:]
     check('%s: the same number of rows (%d) and columns (%d)' % (label, len(ours), len(header)),
           len(ours) == len(theirs) and all(len(a) == len(b) == len(header) for a, b in zip(ours, theirs)),
@@ -277,15 +271,15 @@ def sweep(model, language, parameter, value, edit):
             return
         module = import_script(os.path.join(folder, base + '.py'), 'sweep_%s_%s' % (language, base))
         module.run()
-        first = read_rows(os.path.join(folder, base + '.csv'))
+        first = read_csv(os.path.join(folder, base + '.csv'))
         setattr(module, parameter, value)
         module.run()
-        second = read_rows(os.path.join(folder, base + '.csv'))
+        second = read_csv(os.path.join(folder, base + '.csv'))
         fresh = run([sys.executable, os.path.join(changed, base + '.py')], changed)
         check('%s: a fresh export with the value runs' % label, fresh.returncode == 0, fresh.stderr[-300:])
         if fresh.returncode != 0:
             return
-        fresh_rows = read_rows(os.path.join(changed, base + '.csv'))
+        fresh_rows = read_csv(os.path.join(changed, base + '.csv'))
         where, largest = first_difference(second[1:], fresh_rows[1:], False, names=fresh_rows[0])
         check('%s: the second run equals the fresh export (%d rows)' % (label, len(fresh_rows) - 1),
               len(second) == len(fresh_rows) and not where, where or '%d rows vs %d' % (len(second), len(fresh_rows)))

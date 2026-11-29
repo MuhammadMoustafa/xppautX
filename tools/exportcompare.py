@@ -8,7 +8,9 @@ adaptive method's rows (scipy at a tolerance) to the bound its caller gives. "Re
 xppautX's column reaches, when the value is smaller (W813, #894: a state crossing zero, lecdiff200's v20 at 2.1e-4 of a column reaching 0.49,
 differed by 8.6e-9 of itself and 4e-12 of its column, an ulp's drift that no relative bound of the value alone can tell from an error).
 """
+import csv
 import math
+from pathlib import Path
 import re
 
 RELATIVE, ABSOLUTE = 1e-9, 1e-12
@@ -34,6 +36,17 @@ def on_runge_kutta(total_time=None):
             text = text.replace('integration: {', 'integration: { method: runge_kutta,', 1)
         return re.sub(r'\btotal_time:\s*[\d.]+', 'total_time: %g' % total_time, text, count=1) if total_time else text
     return edit
+
+
+def read_table(path):
+    """a program's output.dat as rows of numbers, blank lines skipped"""
+    return [[float(v) for v in line.split()] for line in Path(path).read_text().splitlines() if line.strip()]
+
+
+def read_csv(path):
+    """a CSV file's rows, every field as text (an exact comparison reads them so); a script's first row is its column names"""
+    with open(path, newline='') as f:
+        return list(csv.reader(f))
 
 
 def first_difference(ours, theirs, exact=False, relative=RELATIVE, absolute=ABSOLUTE, names=None, other='script'):

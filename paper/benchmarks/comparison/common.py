@@ -47,6 +47,16 @@ def save(path, value):
     temp.replace(path)
 
 
+def bytes_sha(data):
+    # The SHA-256 of bytes, as hex: the one digest the comparison keeps (a file's, a text's, a record's)
+    return hashlib.sha256(data).hexdigest()
+
+
+def json_sha(value):
+    # The digest of a value's JSON text with its keys sorted: what a row key or a description is keyed by
+    return bytes_sha(json.dumps(value, sort_keys=True).encode())
+
+
 SHA_CACHE = 'XPP_COMPARISON_SHA_CACHE'  # W802: a JSON file shared by the drivers of one run.py (it makes it); unset, nothing is kept
 _digests = {}
 
@@ -62,7 +72,7 @@ def sha(path):
     if file and not _digests and Path(file).exists():
         _digests.update(json.loads(Path(file).read_text()))
     if key not in _digests:
-        _digests[key] = hashlib.sha256(path.read_bytes()).hexdigest()
+        _digests[key] = bytes_sha(path.read_bytes())
         if file:
             save(file, _digests)
     return _digests[key]
@@ -395,6 +405,13 @@ def progress(a, text):
         f.write(line + '\n')
 
 
+def stop_here(a, name, why, **saved):
+    # A run that --stop-on-failure stops says why, once, and keeps what it has: completion.json holds `saved` and the unit that stopped.
+    progress(a, 'STOPPED at %s: %s' % (name, why))
+    save(a.out / 'completion.json', dict(saved, stopped_at=name, why=why))
+    sys.exit('stopped at %s (--stop-on-failure): %s' % (name, why))
+
+
 def repetitions(a):
     # The warm-up (index 0) and the counted repetitions: all of them, or a pass's repetition K alone (W902).
     if a.check:
@@ -718,13 +735,21 @@ def derived_key(a, rec, model, measure, cpus):
 
 def link_tree(src, dest):
     # An imported run is referenced, never copied (W802): hard links, so it costs no space and survives the earlier attempt's removal;
-    # a different file system is the OSError, not a silent copy. A file's own link is replaced by `save`, never written through.
-    src = Path(src)
-    if src.is_dir():
-        shutil.copytree(src, dest, copy_function=os.link)
-    else:
-        Path(dest).parent.mkdir(parents=True, exist_ok=True)
-        os.link(src, dest)
+    # a different file system is the OSError, not a silent copy. A link is followed (build_results.py's rule, W807): a file through it, a
+    # folder's files one by one; a link that dangles or loops back is an error, never skipped. dest must not exist (copytree's rule).
+    return _link_tree(Path(src), Path(dest), frozenset())
+
+
+def _link_tree(src, dest, ancestors):
+    real = src.resolve(strict=True)  # a dangling link raises here
+    if real in ancestors:
+        raise ValueError('%s: a directory link loops back to %s' % (src, real))
+    if real.is_dir():
+        dest.mkdir(parents=True)  # FileExistsError when dest is there
+        return sum(_link_tree(Path(e.path), dest / e.name, ancestors | {real}) for e in sorted(os.scandir(real), key=lambda e: e.name))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    os.link(real, dest)
+    return 1
 
 
 def mark_reused(a, rec):

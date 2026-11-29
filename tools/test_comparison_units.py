@@ -3,6 +3,7 @@
 for integration.py: one unit fails and the others finish, a resume reruns only that unit, a change to one unit's key reruns only it,
 and a plan that fails stops the run before any unit runs. No program, no timing."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,12 +11,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 COMPARISON = Path(__file__).resolve().parents[1] / 'paper/benchmarks/comparison'
 sys.path.insert(0, str(COMPARISON))
 import common
 import continuation
+import exportcompare
 import run
 
 FAKE = '''
@@ -1193,6 +1196,63 @@ class ServerReport(unittest.TestCase):
         common.save(root / 'server/lecar/done.json', dict(attempt='pass-5', passes=['pass-%d' % k for k in range(1, 4)]))
         text = '\n'.join(server_report.unit_section('lecar', root / 'server/lecar/pass-5'))
         self.assertIn('Incomplete: 3 of 5 passes counted.', text)
+
+
+class SharedHelpers(unittest.TestCase):
+    # W909 (#991): the drivers' copies are the common module's: one hard-link rule, one stop, one digest, one reader of the rows.
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_folder_link_is_followed_and_a_dangling_or_looping_one_is_an_error(self):
+        # build_results.py's rule (W807), now the one rule: a folder link is followed; a link that dangles or loops back is refused.
+        src = self.root / 'src'
+        (src / 'a').mkdir(parents=True)
+        (src / 'a/x.dat').write_text('1\n')
+        (self.root / 'other').mkdir()
+        (self.root / 'other/y.dat').write_text('2\n')
+        os.symlink(self.root / 'other', src / 'linked')
+        self.assertEqual(common.link_tree(src, self.root / 'dst'), 2)
+        self.assertEqual((src / 'a/x.dat').stat().st_ino, (self.root / 'dst/a/x.dat').stat().st_ino)
+        self.assertEqual((self.root / 'other/y.dat').stat().st_ino, (self.root / 'dst/linked/y.dat').stat().st_ino)
+        os.symlink(self.root / 'missing', src / 'dangling')
+        with self.assertRaises(FileNotFoundError):
+            common.link_tree(src, self.root / 'dst2')
+        (src / 'dangling').unlink()
+        os.symlink(src, src / 'a/loop')
+        with self.assertRaisesRegex(ValueError, 'loops back'):
+            common.link_tree(src, self.root / 'dst3')
+
+    def test_the_digests_are_the_sha256_of_the_bytes_and_of_the_sorted_json(self):
+        value = {'b': [1, 2.5], 'a': 'x'}
+        self.assertEqual(common.bytes_sha(b'abc'), hashlib.sha256(b'abc').hexdigest())
+        self.assertEqual(common.json_sha(value), hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest())
+        path = self.root / 'f.bin'
+        path.write_bytes(b'abc')
+        self.assertEqual(common.sha(path), common.bytes_sha(b'abc'))
+
+    def test_a_stop_says_why_once_and_writes_what_it_saved(self):
+        # --stop-on-failure: the progress line, completion.json with the fields the caller saved and the unit, then the exit.
+        a = SimpleNamespace(out=self.root / 'out')
+        a.out.mkdir()
+        with self.assertRaisesRegex(SystemExit, r'stopped at unit_b \(--stop-on-failure\): not equal work'):
+            common.stop_here(a, 'unit_b', 'not equal work', check=True, failed_gates=['unit_a'], measured_rows=3)
+        saved = json.loads((a.out / 'completion.json').read_text())
+        self.assertEqual(saved, dict(check=True, failed_gates=['unit_a'], measured_rows=3, stopped_at='unit_b', why='not equal work'))
+        self.assertIn('STOPPED at unit_b: not equal work', (a.out / 'progress.log').read_text())
+
+    def test_the_output_and_csv_readers_are_the_exportcompare_ones(self):
+        # output.dat's rows are numbers, blank lines skipped; a CSV's rows are text (an exact comparison reads them so).
+        table = self.root / 'output.dat'
+        table.write_text('0 1.5\n\n1 -2e-3\n')
+        self.assertEqual(exportcompare.read_table(table), [[0.0, 1.5], [1.0, -0.002]])
+        csv_file = self.root / 'script.csv'
+        csv_file.write_text('t,x\n0,1.0\n')
+        self.assertEqual(exportcompare.read_csv(csv_file), [['t', 'x'], ['0', '1.0']])
 
 
 if __name__ == '__main__':

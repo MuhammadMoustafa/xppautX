@@ -10,7 +10,6 @@ jobs reuses integration.convert and common.environment/short_home/physical_cores
 """
 import argparse
 import copy
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,7 +21,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 
-from common import BENCH, REPO, before_series, done_attempts, environment, physical_cores, save, sha, short_home, wait_until_ready
+from common import BENCH, REPO, before_series, bytes_sha, done_attempts, environment, physical_cores, save, sha, short_home, wait_until_ready
 from continuation import aggregate, native
 from integration import convert
 
@@ -76,7 +75,7 @@ def threads(a):
                     made = aggregate(result, targets)
                     records.append(dict(workload=name, mode=mode, threads=n, repetition=rep, targets=made,
                                         wall_seconds=sum(v['wall_seconds'] for v in made.values()),
-                                        diagram_sha256=hashlib.sha256(result['data']).hexdigest(), diagram_bytes=len(result['data']),
+                                        diagram_sha256=bytes_sha(result['data']), diagram_bytes=len(result['data']),
                                         process_wall_seconds=time.perf_counter() - began))
                     shutil.rmtree(folder)
                     print(name, mode, 'threads', n, 'rep', rep, round(records[-1]['wall_seconds'], 3), flush=True)
