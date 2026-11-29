@@ -302,9 +302,8 @@ FitBounds fit_bounds(const xpp::Session &s,bool three_d)
         const auto found=std::find(run.cols.begin(),run.cols.end(),cols[axis]);
         if(found==run.cols.end())continue;
         const OwnedColumn &kept=run.data[static_cast<std::size_t>(found-run.cols.begin())];
-        const Column values=kept.view();
         for(std::size_t i=0;i<kept.size();i++){
-          const double value=values.get(static_cast<std::ptrdiff_t>(i));
+          const double value=kept.get(i);
           if(std::isfinite(value))b.include(axis,value);
         }
       }

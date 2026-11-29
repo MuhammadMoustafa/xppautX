@@ -220,7 +220,7 @@ bool same_curves(const xpp::PlotCurves &a, const xpp::PlotCurves &b) { return a 
    `added` of ours; `erased` as now */
 void emit_runs(xpp::Session &s, int pop, bool clear, std::size_t drop, std::size_t added, bool keep = false)
 {
-    const xpp::PlotDisplay &d = disp(s, pop);
+    xpp::PlotDisplay &d = disp(s, pop);
     std::string o = xpp::events::open(xpp::events::PLOT_RUNS) + ",\"win\":";
     xpp::json_append_string(o,xpp::window_name(s,s.plot_windows->graph[pop].w));
     o += ",\"erased\":";
@@ -234,7 +234,7 @@ void emit_runs(xpp::Session &s, int pop, bool clear, std::size_t drop, std::size
     if (client.series_f32) o += ",\"enc\":\"f32\"";
     o += ",\"add\":[";
     for (std::size_t i = d.runs.size() - added; i < d.runs.size(); i++) {
-        const xpp::PlotRun &r = d.runs[i];
+        xpp::PlotRun &r = d.runs[i];
         if (i + added != d.runs.size()) o += ',';
         o += "{\"rows\":";
         add_int(o, r.rows);

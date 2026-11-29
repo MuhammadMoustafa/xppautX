@@ -63,7 +63,6 @@ bool ok(int field, double v)
 TEST_CASE("test_autox_options")
 {
     std::string num_why;
-    std::string why;
     load_model();
 
     CHECK(ok(xpp::AUTOX_NUM_COLLOCATION_POINTS, 2) && ok(xpp::AUTOX_NUM_COLLOCATION_POINTS, 7));
@@ -102,56 +101,58 @@ TEST_CASE("test_autox_options")
     s.num[xpp::AUTOX_NUM_MAX_STEPS] = 30;
     s.has_num[xpp::AUTOX_NUM_COLLOCATION_POINTS] = 1;
     s.num[xpp::AUTOX_NUM_COLLOCATION_POINTS] = 9;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == -1 && xpp::client_session().autox_state->bifur.nmx == 200 && xpp::client_session().autox_state->bifur.ncol == 4);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->bifur.nmx == 200 && xpp::client_session().autox_state->bifur.ncol == 4);
     s.num[xpp::AUTOX_NUM_COLLOCATION_POINTS] = 5;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == 0 && xpp::client_session().autox_state->bifur.nmx == 30 && xpp::client_session().autox_state->bifur.ncol == 5);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->bifur.nmx == 30 && xpp::client_session().autox_state->bifur.ncol == 5);
 
     /* pairs in order, only checked when one of them is given */
     s = xpp::AutoxSettingsSet{};
     s.has_num[xpp::AUTOX_NUM_PARAMETER_MAX] = 1;
     s.num[xpp::AUTOX_NUM_PARAMETER_MAX] = -1;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == -1 && xpp::client_session().autox_state->bifur.rl1 == 2);
-    CHECK(why.starts_with("Limits parameter min must be below Limits parameter max (limits.parameter_min="));
+    const xpp::Result<> pairs = xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s);
+    CHECK(!pairs && xpp::client_session().autox_state->bifur.rl1 == 2);
+    CHECK(!pairs && pairs.error().what.starts_with("Limits parameter min must be below Limits parameter max (limits.parameter_min="));
 
     /* Dsmin <= |Ds| <= Dsmax, checked when one of the three is given (T23) */
     xpp::client_session().autox_state->bifur.ds = 0.02;
     s = xpp::AutoxSettingsSet{};
     s.has_num[xpp::AUTOX_NUM_STEP_SIZE] = 1;
     s.num[xpp::AUTOX_NUM_STEP_SIZE] = -0.6;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == -1 && xpp::client_session().autox_state->bifur.ds == 0.02);
-    CHECK(why.starts_with("The size of Step initial must be from Step min to Step max (its sign is the direction) (step.initial=-0.6,"));
+    const xpp::Result<> step = xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s);
+    CHECK(!step && xpp::client_session().autox_state->bifur.ds == 0.02);
+    CHECK(!step && step.error().what.starts_with("The size of Step initial must be from Step min to Step max (its sign is the direction) (step.initial=-0.6,"));
     s.num[xpp::AUTOX_NUM_STEP_SIZE] = -0.5;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == 0 && xpp::client_session().autox_state->bifur.ds == -0.5);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->bifur.ds == -0.5);
     s = xpp::AutoxSettingsSet{};
     s.has_num[xpp::AUTOX_NUM_MIN_STEP_SIZE] = 1;
     s.num[xpp::AUTOX_NUM_MIN_STEP_SIZE] = 0.6; /* above |Ds| and Dsmax */
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == -1 && xpp::client_session().autox_state->bifur.dsmin == 0.001);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->bifur.dsmin == 0.001);
 
     /* axes: names among autoX's parameters, ranges in order */
     s = xpp::AutoxSettingsSet{};
     s.par1 = "GCA";
     s.var = "w";
     s.plot = xpp::AutoxProjection::norm;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == 0 && xpp::client_session().autox_state->axes().icp1 == 1 && xpp::client_session().autox_state->axes().var == 1 && xpp::client_session().autox_state->axes().plot == xpp::AutoxProjection::norm);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->axes().icp1 == 1 && xpp::client_session().autox_state->axes().var == 1 && xpp::client_session().autox_state->axes().plot == xpp::AutoxProjection::norm);
     s.par1 = "nosuch";
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == -1 && xpp::client_session().autox_state->axes().icp1 == 1);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->axes().icp1 == 1);
     /* a projection is a name: XPPAUT's numbers are read on import only */
     CHECK(xpp::autox_projection_from_name("norm") == xpp::AutoxProjection::norm && !xpp::autox_projection_from_name("1"));
     CHECK(xpp::autox_projection_from_xppaut(11) == xpp::AutoxProjection::average && !xpp::autox_projection_from_xppaut(5));
     s = xpp::AutoxSettingsSet{};
     s.has_range[2] = 1;
     s.range[2] = 3; /* ymin above ymax */
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == -1 && xpp::client_session().autox_state->axes().ymin == -1);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->axes().ymin == -1);
 
     /* Mark values: a parameter of autoX's or T, into autoX's user points */
     s = xpp::AutoxSettingsSet{};
     s.nmarks = 2;
     s.mark_name = {"phi","t"};
     s.mark_value = {0.5,20};
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == 0 && xpp::client_session().autox_state->bifur.marks.size() == 2);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->bifur.marks.size() == 2);
     CHECK(xpp::client_session().autox_state->bifur.marks[0].parameter == 2 && xpp::client_session().autox_state->bifur.marks[0].value == 0.5 && xpp::client_session().autox_state->bifur.marks[1].parameter == 10 && xpp::client_session().autox_state->bifur.marks[1].value == 20);
     s.mark_name[1] = "v"; /* a variable is no user point */
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s, why) == -1 && xpp::client_session().autox_state->bifur.marks[1].parameter == 10);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(xpp::client_session()), s) && xpp::client_session().autox_state->bifur.marks[1].parameter == 10);
 
     TEST_REPORT("autox_options");
 }

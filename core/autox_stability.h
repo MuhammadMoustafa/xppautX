@@ -79,8 +79,8 @@ void autox_stability_computed(AutoxStability &st, int br, int pt, std::span<cons
    label_itp its autoX point type, evr/evi its stored values (equally many; none: no first point). The run's first
    point takes them if the run continues the label's own solution: same
    kind, steady or periodic, and not a period doubling's switch (the
-   doubled orbit's multipliers are not the label's). Returns 1 if it does. */
-int autox_stability_run_start(AutoxStability &st, AutoxStabilityKind run, int isw, AutoxStabilityKind label, AutoxPointCode label_itp,
+   doubled orbit's multipliers are not the label's). Returns true if it does. */
+bool autox_stability_run_start(AutoxStability &st, AutoxStabilityKind run, int isw, AutoxStabilityKind label, AutoxPointCode label_itp,
                              std::span<const double> evr, std::span<const double> evi);
 
 /* A run's first point that restarts from a stored label takes the label's values (autox_stability_run_start), not the

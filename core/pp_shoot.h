@@ -11,7 +11,7 @@ namespace xpp {
 struct AnalysisParts; /* analysis_parts.h */
 struct RunReport; /* integrate.h */
 
-void do_bc(AnalysisParts &s, double *y__0, double t0, double *y__1, double t1, double *f, int n);
+void do_bc(AnalysisParts &s, const double *y__0, double t0, const double *y__1, double t1, double *f, int n);
 /* the boundary conditions compiled, or the one that does not */
 Result<> compile_bvp(AnalysisParts &s);
 /* Range shoot over *s.shoot_range (the options made): a solution for each parameter value, the values at its

@@ -93,7 +93,7 @@ TEST_CASE("test_autox_stability")
     double r[N], i[N];
 
     /* a run from initial data: its first point is not computed */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_STEADY, 1, xpp::AUTOX_STABILITY_NONE, xpp::AutoxPointCode{}, {}, {}) == 0);
+    CHECK(!xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_STEADY, 1, xpp::AUTOX_STABILITY_NONE, xpp::AutoxPointCode{}, {}, {}));
     r[0] = i[0] = 7;
     CHECK(xpp::autox_stability_for(st, 1, 1, r, i) == 0);
     CHECK(all_zero(r, i));
@@ -120,32 +120,32 @@ TEST_CASE("test_autox_stability")
     CHECK(xpp::autox_stability_for(st, -2, 5, r, i) == 0);
 
     /* a same-kind restart: the first point is the label's solution */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_STEADY, 1, xpp::AUTOX_STABILITY_STEADY, xpp::AutoxPointCode{xpp::AutoxPointKind::Hopf}, LAB_R, LAB_I) == 1);
+    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_STEADY, 1, xpp::AUTOX_STABILITY_STEADY, xpp::AutoxPointCode{xpp::AutoxPointKind::Hopf}, LAB_R, LAB_I));
     CHECK(xpp::autox_stability_for(st, 1, 1, r, i) == 1);
     CHECK(r[0] == 0.9 && i[0] == 0.4 && r[1] == 0.9 && i[1] == -0.4);
     CHECK(xpp::autox_stability_for(st, 1, 2, r, i) == 0); /* only the first point */
     xpp::autox_stability_computed(st, 1, 2, EIG, xpp::AUTOX_STABILITY_STEADY);
     CHECK(xpp::autox_stability_for(st, 1, 2, r, i) == 1 && near(r[1], std::exp(-2.0)));
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, 1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::End}, LAB_R, LAB_I) == 1);
+    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, 1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::End}, LAB_R, LAB_I));
     CHECK(xpp::autox_stability_for(st, -3, 1, r, i) == 1 && r[0] == 0.9);
     /* a branch switch at a periodic branch point continues the same orbit */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, -1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::CycleBranch}, LAB_R, LAB_I) == 1);
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_STEADY, -1, xpp::AUTOX_STABILITY_STEADY, xpp::AutoxPointCode{xpp::AutoxPointKind::BranchPoint}, LAB_R, LAB_I) == 1);
+    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, -1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::CycleBranch}, LAB_R, LAB_I));
+    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_STEADY, -1, xpp::AUTOX_STABILITY_STEADY, xpp::AutoxPointCode{xpp::AutoxPointKind::BranchPoint}, LAB_R, LAB_I));
 
     /* a change of kind: not computed */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, 1, xpp::AUTOX_STABILITY_STEADY, xpp::AutoxPointCode{xpp::AutoxPointKind::Hopf}, LAB_R, LAB_I) == 0);
+    CHECK(!xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, 1, xpp::AUTOX_STABILITY_STEADY, xpp::AutoxPointCode{xpp::AutoxPointKind::Hopf}, LAB_R, LAB_I));
     CHECK(xpp::autox_stability_for(st, -2, 1, r, i) == 0 && all_zero(r, i)); /* periodic from a Hopf point */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_OTHER, 2, xpp::AUTOX_STABILITY_STEADY, xpp::AutoxPointCode{xpp::AutoxPointKind::Fold}, LAB_R, LAB_I) == 0);
+    CHECK(!xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_OTHER, 2, xpp::AUTOX_STABILITY_STEADY, xpp::AutoxPointCode{xpp::AutoxPointKind::Fold}, LAB_R, LAB_I));
     CHECK(xpp::autox_stability_for(st, 2, 1, r, i) == 0 && all_zero(r, i)); /* two parameters from a limit point */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_STEADY, 1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::End}, LAB_R, LAB_I) == 0);
+    CHECK(!xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_STEADY, 1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::End}, LAB_R, LAB_I));
     /* two-parameter to two-parameter, and boundary value problems, are not steady or periodic */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_OTHER, 2, xpp::AUTOX_STABILITY_OTHER, xpp::AutoxPointCode{xpp::AutoxPointKind::End}, LAB_R, LAB_I) == 0);
+    CHECK(!xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_OTHER, 2, xpp::AUTOX_STABILITY_OTHER, xpp::AutoxPointCode{xpp::AutoxPointKind::End}, LAB_R, LAB_I));
     /* a period doubling's switch: the doubled orbit's multipliers are not the label's */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, -1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::PeriodDoubling}, LAB_R, LAB_I) == 0);
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, -1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::PeriodDoubling, xpp::AutoxPointKind::Fold}, LAB_R, LAB_I) == 0);
+    CHECK(!xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, -1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::PeriodDoubling}, LAB_R, LAB_I));
+    CHECK(!xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, -1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::PeriodDoubling, xpp::AutoxPointKind::Fold}, LAB_R, LAB_I));
     CHECK(xpp::autox_stability_for(st, -4, 1, r, i) == 0);
     /* but extending the orbit at a period doubling is the orbit itself */
-    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, 1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::PeriodDoubling}, LAB_R, LAB_I) == 1);
+    CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, 1, xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::PeriodDoubling}, LAB_R, LAB_I));
 
     /* what autoX computes for the first point itself wins over the label's */
     xpp::autox_stability_computed(st, 1, 1, MULT, xpp::AUTOX_STABILITY_PERIODIC);
@@ -177,7 +177,7 @@ TEST_CASE("test_autox_stability")
         CHECK(xpp::autox_stability_for(st, 3, 7, r, i) == 0 && all_zero(r, i));
     }
     CHECK(xpp::autox_stability_run_start(st, xpp::AUTOX_STABILITY_PERIODIC, 1,
-          xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::End}, LAB_R, LAB_I) == 1);
+          xpp::AUTOX_STABILITY_PERIODIC, xpp::AutoxPointCode{xpp::AutoxPointKind::End}, LAB_R, LAB_I));
     xpp::autox_stability_step_start(st, 4, 1);
     xpp::autox_stability_step_failed(st, 4, 2);
     CHECK(xpp::autox_stability_for(st, 4, 2, r, i) == 1);

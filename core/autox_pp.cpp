@@ -177,20 +177,19 @@ namespace {
    const bool exact=ijac!=0&&run.evaluation.exact_jacobian;
    int i,j;
    /* the right-hand side and the Jacobian only read the point */
-   double *x=const_cast<double *>(u);
    if(run.evaluation.parallel_ready)
-     pure_values(s,run.native_work_count(),s.parser.constants.data(),s.parser.variables.data(),run.evaluation.time,x,icp,nfpr,parameters,f);
+     pure_values(s,run.native_work_count(),s.parser.constants.data(),s.parser.variables.data(),run.evaluation.time,u,icp,nfpr,parameters,f);
    else{
      continued_constants(s,s.parser.constants.data(),icp,nfpr,parameters);
      xpp::evaluate_derived(s.parser);
      if(auto r=xpp::redo_all_fun_tables(s.session_parts);!r)xpp::autox_fail(r.error());
-     s.integrator->rhs(run.evaluation.time,x,f,ndim);
+     s.integrator->rhs(run.evaluation.time,u,f,ndim);
      if(s.parser.step_error)xpp::autox_fail(xpp::take_step_error(s.analysis).error());
    }
    const double *c=s.parser.constants.data();
-   if(exact)exact_derivatives(s,run,c,ndim,x,f,icp,nfpr,ijac,dfdu,dfdp);
+   if(exact)exact_derivatives(s,run,c,ndim,u,f,icp,nfpr,ijac,dfdu,dfdp);
    else if(ijac==1){
-     xpp::jacobian(s.analysis,run.evaluation.time,x,f,ndim,s.numerics->equilibria.jacobian_step,{xpp::JacobianLayout::ColumnMajor},dfdu);
+     xpp::jacobian(s.analysis,run.evaluation.time,u,f,ndim,s.numerics->equilibria.jacobian_step,{xpp::JacobianLayout::ColumnMajor},dfdu);
    }
    if(!run.evaluation.chained_map)return;
    /* the map applied store_every times: its exact Jacobian is the product
@@ -314,7 +313,7 @@ int user_boundary_conditions(AutoxRun &run, std::ptrdiff_t ndim, const double *p
  if(changed||!pure)xpp::evaluate_derived(s.parser);
  if(!pure)if(auto r=xpp::redo_all_fun_tables(s.session_parts);!r)xpp::autox_fail(r.error());
  /* the boundary conditions only read the two ends */
- xpp::do_bc(s.analysis,const_cast<double *>(u0),0.0,const_cast<double *>(u1),1.0,fb,nbc);
+ xpp::do_bc(s.analysis,u0,0.0,u1,1.0,fb,nbc);
 
     return 0;
 } /* bcnd_ */

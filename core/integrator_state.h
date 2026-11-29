@@ -53,9 +53,9 @@ class SteadyStateMonitor {
    that a solver reaches the Model and the run's state through the IntegratorState
    that holds it, never through a global (W47d4) */
 struct RightHandSide {
-  int (*function)(RunParts &s, double t, double *y, double *ydot, int neq) = nullptr;
+  int (*function)(RunParts &s, double t, const double *y, double *ydot, int neq) = nullptr;
   RunParts *parts = nullptr;
-  int operator()(double t, double *y, double *ydot, int neq) const
+  int operator()(double t, const double *y, double *ydot, int neq) const
   {
     return function(*parts,t,y,ydot,neq);
   }

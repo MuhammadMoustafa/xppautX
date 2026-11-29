@@ -129,8 +129,10 @@ public:
   void clear() noexcept;
   bool empty() const noexcept { return f_.empty() && d_.empty(); }
   std::size_t size() const noexcept { return wide_ ? d_.size() : f_.size(); }
+  /* the value of one row, read (a float held exactly, as Column::get reads it) */
+  double get(std::size_t row) const noexcept { return wide_ ? d_[row] : static_cast<double>(f_[row]); }
   /* a view of the values (a view is shallow: it writes through a const column too) */
-  Column view() const noexcept;
+  Column view() noexcept;
 private:
   std::vector<float> f_;
   std::vector<double> d_;

@@ -69,12 +69,11 @@ TEST_CASE("test_autox_codim")
     CHECK(!autox_test_applies(coefficient(1)) && !enabled);
     xpp::AutoxSettingsSet set;
     set.special_points.fill(false);
-    std::string why;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set));
     for (bool on:s.autox_state->special_points) CHECK(!on);
     set.special_points[0]=true;
     set.has_num[xpp::AUTOX_NUM_MESH_INTERVALS]=1; set.num[xpp::AUTOX_NUM_MESH_INTERVALS]=-1;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set,why)!=0 && !s.autox_state->special_points[0]);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(s),set) && !s.autox_state->special_points[0]);
     // The reaction's exact multilinear derivatives give these coefficients;
     // independent contraction: tests/autox/codim_coefficients.py.
     std::string reaction="examples/tstauto/ab.odex";

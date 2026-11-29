@@ -18,6 +18,7 @@ namespace xpp {
 struct AnalysisParts; /* analysis_parts.h */
 struct Model; /* model.h */
 
+/* pauses the program msec milliseconds: the nullcline's flag step and the animation's on-the-fly speed (nullcline.cpp, aniparse.cpp) */
 void waitasec(int msec);
 
 void refresh_data(AnalysisParts &s, int length);

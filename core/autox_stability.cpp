@@ -193,7 +193,7 @@ void autox_stability_computed(AutoxStability &st, int br, int pt, std::span<cons
     });
 }
 
-int autox_stability_run_start(AutoxStability &st, AutoxStabilityKind run, int isw, AutoxStabilityKind label, AutoxPointCode label_itp,
+bool autox_stability_run_start(AutoxStability &st, AutoxStabilityKind run, int isw, AutoxStabilityKind label, AutoxPointCode label_itp,
                              std::span<const double> evr, std::span<const double> evi)
 {
     AutoxStability::Values &first = st.first;
@@ -206,14 +206,14 @@ int autox_stability_run_start(AutoxStability &st, AutoxStabilityKind run, int is
     bool same = label != AUTOX_STABILITY_NONE && label == run &&
                 (run == AUTOX_STABILITY_STEADY || run == AUTOX_STABILITY_PERIODIC) &&
                 !(run == AUTOX_STABILITY_PERIODIC && isw == -1 && label_itp.kind == AutoxPointKind::PeriodDoubling);
-    if (!same || evr.empty() || evr.size() != evi.size()) return 0;
+    if (!same || evr.empty() || evr.size() != evi.size()) return false;
     xpp::guard_alloc("recording a point's stability", [&] {
         first.pt = 1;
         first.re.assign(evr.begin(), evr.end());
         first.im.assign(evi.begin(), evi.end());
         has_first = true;
     });
-    return has_first ? 1 : 0;
+    return has_first;
 }
 
 bool autox_stability_first_applies(const AutoxStability &st, int br, int pt)

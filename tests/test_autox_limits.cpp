@@ -69,53 +69,52 @@ TEST_CASE("test_autox_limits")
         set.has_num[field]=1;
         set.num[field]=value;
     }
-    std::string why;
     // W339: every model parameter is available directly; a bad name changes nothing.
     xpp::AutoxSettingsSet selection;
     selection.par1="not_a_parameter";
     selection.has_num[xpp::AUTOX_NUM_MAX_STEPS]=1;
     selection.num[xpp::AUTOX_NUM_MAX_STEPS]=99;
     const int old_max=s.autox_state->bifur.nmx;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),selection,why)!=0);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(s),selection));
     CHECK(s.autox_state->bifur.nmx==old_max && s.autox_state->axes().icp1==0);
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set));
     CHECK(s.autox_state->axes().icp1==39 && s.autox_state->parameter_layout.model_parameters==40);
     CHECK(s.autox_state->parameter_layout.solver_index(39)>36);
     set.nmarks=2;
     set.mark_name={"P10","T"};
     set.mark_value={0.2,6.3};
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set));
     const auto marked=xpp::autox_settings_now(xpp::autox_parts(s));
     CHECK(marked.mark_name[0]==s.model().upar_names[10] && marked.mark_name[1]=="T");
     CHECK(!s.autox_state->bifur.marks[0].period && s.autox_state->bifur.marks[1].period);
     set.nmarks=0;
     set.mark_name.clear();
     set.mark_value.clear();
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set));
     // W331/#392: registry list values can create more marks than the old storage held.
     xpp::AutoxSettingsSet many;
     many.nmarks=128;
     for(int i=0;i<many.nmarks;i++) {many.mark_name.emplace_back("T");many.mark_value.push_back(100+i);}
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),many,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),many));
     const auto marks=s.autox_state->bifur.marks;
     CHECK(marks.size()==128 && marks.back().value==227);
     const auto marks_text=autox_text::settings_text(xpp::autox_settings_now(xpp::autox_parts(s)));
     const auto marks_read=autox_text::parse_settings(marks_text,"marks.snapx/session.odex");
     CHECK(marks_read && marks_read->set.nmarks==128);
     s.autox_state->bifur.marks.clear();
-    CHECK(marks_read && xpp::autox_settings_apply(xpp::autox_parts(s),marks_read->set,why)==0);
+    CHECK(marks_read && xpp::autox_settings_apply(xpp::autox_parts(s),marks_read->set));
     CHECK(s.autox_state->bifur.marks==marks);
     auto invalid=xpp::autox_settings_now(xpp::autox_parts(s));
     invalid.num[xpp::AUTOX_NUM_MAX_STEPS]=99;
     invalid.mark_name.back()="unknown";
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),invalid,why)!=0);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(s),invalid));
     CHECK(s.autox_state->bifur.marks==marks && s.autox_state->bifur.nmx==4);
     invalid=xpp::autox_settings_now(xpp::autox_parts(s));
     invalid.nmarks=129;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),invalid,why)!=0 && s.autox_state->bifur.marks==marks);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(s),invalid) && s.autox_state->bifur.marks==marks);
     // An input count must be checked against its values before any allocation.
     invalid.nmarks=2147483647;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),invalid,why)!=0 && s.autox_state->bifur.marks==marks);
+    CHECK(!xpp::autox_settings_apply(xpp::autox_parts(s),invalid) && s.autox_state->bifur.marks==marks);
     s.autox_state->follow_all_branches=false; /* one run, in the direction of the step */
     CHECK(xpp::autox_run_start(xpp::autox_parts(s),xpp::AutoxRunRequest{}));
     CHECK(diagram_count(*s.diagram)==4);
@@ -133,7 +132,7 @@ TEST_CASE("test_autox_limits")
     // Start from the equilibrium just computed, including the held fortieth parameter.
     std::copy_n(last->u0.begin(),s.model().node,s.last_ic.begin());
     set.par1="P9";
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set));
     s.autox_state->follow_all_branches=false; /* one run, in the direction of the step */
     CHECK(xpp::autox_run_start(xpp::autox_parts(s),xpp::AutoxRunRequest{}));
     last=last_diagram(*s.diagram);

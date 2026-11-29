@@ -129,8 +129,7 @@ Result<> read_numerics(const Command &command, const Arguments &args, const Plac
 Result<> apply_settings(Session &s, const Command &command, const AutoxSettingsSet &set, const Place &place)
 {
     if (const Result<> checked = autox_settings_check(xpp::autox_parts(s), set, -1); !checked) return std::unexpected<Error>(as_command_error(command, checked.error(), place));
-    std::string why;
-    if (autox_settings_apply(xpp::autox_parts(s), set, why) != 0) return fail(command.name, why, place);
+    if (const Result<> applied = autox_settings_apply(xpp::autox_parts(s), set); !applied) return std::unexpected<Error>(as_command_error(command, applied.error(), place));
     return {};
 }
 
@@ -245,8 +244,8 @@ Result<std::string> run_autox(Session &s, const Command &command, const Argument
                 restore.has_num[i] = 1;
                 restore.num[i] = before.num[i];
             }
-        std::string why;
-        autox_settings_apply(xpp::autox_parts(s), restore, why);
+        /* the values restored are the ones the session held, so the set checks; a refusal is still shown */
+        if (const Result<> restored = autox_settings_apply(xpp::autox_parts(s), restore); !restored) xpp::log(XPP_LOG_WARN, "{}\n", restored.error().text());
     }
     if (!ran) return std::unexpected<Error>(as_command_error(command, ran.error(), place));
     const int first = request.replace_diagram && !request.from_point ? 0 : before_points;

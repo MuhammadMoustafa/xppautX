@@ -19,6 +19,7 @@
 #include "display_state.h"
 #include "odex_block.h"
 #include "xpp_error.h"
+#include "xpp_log.h"
 
 #include <map>
 #include <optional>
@@ -102,8 +103,8 @@ void restore_views(xpp::Session &s, const SavedViews &saved)
     }
     for (std::size_t k = 0; k < saved.views.size(); k++) {
         const SavedView &v = saved.views[k];
-        std::string why;
-        autox_settings_apply(xpp::autox_parts(s), view_settings(v, static_cast<int>(k)), why);
+        /* a refused view set leaves the view's options as they are; its ranges are set below either way */
+        if (const Result<> applied = autox_settings_apply(xpp::autox_parts(s), view_settings(v, static_cast<int>(k))); !applied) xpp::log(XPP_LOG_WARN, "{}\n", applied.error().text());
         /* the ranges as they were, even the ones a form refuses (a Fit of
            a flat quantity leaves its axis a point) */
         AUTOAX &ax = s.autox_state->views[k].axes;
@@ -180,8 +181,7 @@ Result<> restore_members(Session &s, Members m)
         s.autox_state->solutions_index.reset(); /* the file is another one */
         open_diagram_window(s);
     }
-    std::string why;
-    autox_settings_apply(xpp::autox_parts(s), m.options, why); /* members_read checked it */
+    if (const Result<> applied = autox_settings_apply(xpp::autox_parts(s), m.options); !applied) return applied; /* members_read checked it */
     autox_data_forget(xpp::autox_parts(s)); /* the strip described the diagram this one replaces */
     if (!m.points.empty()) diagram_restore(xpp::autox_parts(s), std::move(m.points));
     // Foreign XPPAUT imports hold one active axis record, with no saved view list.

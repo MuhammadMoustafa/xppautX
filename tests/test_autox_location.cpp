@@ -388,8 +388,7 @@ TEST_CASE("test_autox_location")
     options.nmarks = 2;
     options.mark_name = {"p", "p"};
     options.mark_value = {0.35, 0.3};
-    std::string why;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(events_session), options, why) == 0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(events_session), options));
     events_session.autox_state->follow_all_branches = false; // one run, in the direction of the step
     CHECK(xpp::autox_run_start(xpp::autox_parts(events_session),xpp::AutoxRunRequest{}));
     std::vector<double> marks;

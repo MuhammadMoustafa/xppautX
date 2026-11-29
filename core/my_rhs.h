@@ -16,7 +16,7 @@ void extra(xpp::RunParts &s, double *y__y, double t, int nod, int neq);
 /* the variables at t, y and the fixed quantities and networks they give */
 void set_fix_rhs(xpp::RunParts &s, double t, double *y);
 /* ydot, the right-hand side at t, y (neq values): the solvers' */
-int my_rhs(xpp::RunParts &s, double t, double *y, double *ydot, int neq);
+int my_rhs(xpp::RunParts &s, double t, const double *y, double *ydot, int neq);
 /* the Session's right-hand side is the model's own (my_rhs) and translate_model proved it pure (Model::rhs_impurity): a run on
    a copy of the Session's state gives the Session's numbers (autoX's collocation workers, a sweep's runs) */
 bool pure_rhs_ready(const xpp::RunParts &s);
@@ -28,4 +28,4 @@ void update_based_on_current(xpp::RunParts &s);
 void fix_only(xpp::RunParts &s);
 /* ydot, the ODEs' right-hand sides from the variables as they are */
 void rhs_only(xpp::RunParts &s, double *ydot);
-void vec_rhs(double t, double *y, double *ydot, int neq);
+void vec_rhs(double t, const double *y, double *ydot, int neq);

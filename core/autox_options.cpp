@@ -341,16 +341,12 @@ void commit(AutoxParts s, const AutoxSettingsSet *set, Checked &c)
     if (axes && s.autox_state->bifur.exist) redraw_diagram(s);
 }
 
-bool apply(AutoxParts s, const AutoxSettingsSet *set, std::string &why)
+Result<> apply(AutoxParts s, const AutoxSettingsSet *set)
 {
     Result<Checked> checked = check(s, set, -1);
-    if (!checked) {
-        why = checked.error().what;
-        return false;
-    }
-    Checked &c = *checked;
-    commit(s, set, c);
-    return true;
+    if (!checked) return std::unexpected(std::move(checked.error()));
+    commit(s, set, *checked);
+    return {};
 }
 
 } // namespace
@@ -455,9 +451,9 @@ Result<> autox_settings_check(const AutoxParts &s, const AutoxSettingsSet &set, 
     return {};
 }
 
-int autox_settings_apply(AutoxParts s, const AutoxSettingsSet &set, std::string &why)
+Result<> autox_settings_apply(AutoxParts s, const AutoxSettingsSet &set)
 {
-    return xpp::guard_alloc("applying autoX's options", [&] { return apply(s, &set, why) ? 0 : -1; });
+    return xpp::guard_alloc("applying autoX's options", [&] { return apply(s, &set); });
 }
 
 namespace {
@@ -498,8 +494,7 @@ Result<> autox_view_apply(AutoxParts s, std::span<const std::pair<const OptionRo
     }
     if (Result<> checked = autox_settings_check(s, set, -1); !checked) return checked;
     if (check_only) return {};
-    std::string why;
-    if (autox_settings_apply(s, set, why) != 0) return fail("diagram", why, command_place());
+    if (Result<> applied = autox_settings_apply(s, set); !applied) return fail("diagram", applied.error().what, command_place());
     return {};
 }
 

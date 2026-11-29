@@ -1,6 +1,7 @@
 #include "autox_unknowns.h"
 /* Why autoX ended a branch (autox_stop.h, docs/ui-v2.md T23): the reason
    store_diagram_algebraic/store_diagram_boundary saw, in words, for autoX's Output and the autoxinfo event. */
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -15,6 +16,7 @@
 #include "xpp_log.h"
 #include "xpp_mem.h"
 #include "autox_codes.h"
+#include "model_autox_numerics.h"
 #include "xpp_error.h"
 #include "xpp_text.h"
 
@@ -22,11 +24,18 @@ namespace xpp {
 
 namespace {
 
-const char *const keys[AUTOX_STOP_N] = {
-    "", "limits.parameter_min", "limits.parameter_max", "limits.norm_min", "limits.norm_max", "limits.steps", "user", "mark",
-    "noconv", "noconv-fixed", "noconv-min", "noconv-switch-fixed", "noconv-switch-min", "jacobian",
-    "period_unbounded", "snic", "homoclinic", "heteroclinic", "hopf_end", "branch_closed",
-};
+/* the key a branch end's reason goes by (docs/protocol.md): a limit's is its Numerics field's key, from the option table, so a
+   renamed option renames its key and its message together */
+const char *stop_key(int why)
+{
+    static const std::array<const char *, AUTOX_STOP_N> keys = {
+        "", autox_settings_num_key(AUTOX_NUM_PARAMETER_MIN), autox_settings_num_key(AUTOX_NUM_PARAMETER_MAX),
+        autox_settings_num_key(AUTOX_NUM_NORM_MIN), autox_settings_num_key(AUTOX_NUM_NORM_MAX), autox_settings_num_key(AUTOX_NUM_MAX_STEPS),
+        "user", "mark", "noconv", "noconv-fixed", "noconv-min", "noconv-switch-fixed", "noconv-switch-min", "jacobian",
+        "period_unbounded", "snic", "homoclinic", "heteroclinic", "hopf_end", "branch_closed",
+    };
+    return keys[static_cast<std::size_t>(why)];
+}
 
 /* the continuation parameter as the text names it */
 std::string par_name(const AutoxParts &s, long ipar)
@@ -39,20 +48,23 @@ std::string par_name(const AutoxParts &s, long ipar)
 
 /* a limit as a person typed it: autoX keeps some as floats (0.0009999999) */
 std::string num(double v) { return std::isfinite(v) ? xpp::format("{:g}", v) : std::string("?"); }
+/* a Numerics field's key as the option table names it (the text a message names it by) */
+std::string key(int field) { return autox_settings_num_key(field); }
 
 /* the Newton options that gave up, after the step's: "; ITNW 5, EPSL
    1e-07, EPSU 1e-07" (nothing for a solver without them) */
 std::string newton(const AutoxNoConvergence &nc)
 {
     if (nc.itnw <= 0) return "";
-    return "; newton.max_iterations " + std::to_string(nc.itnw) + ", newton.parameter_tolerance " + num(nc.epsl) + ", newton.state_tolerance " + num(nc.epsu);
+    return "; " + key(AUTOX_NUM_MAX_NEWTON_ITERATIONS) + " " + std::to_string(nc.itnw) + ", " + key(AUTOX_NUM_PARAMETER_TOLERANCE) + " " + num(nc.epsl) + ", " +
+           key(AUTOX_NUM_STATE_TOLERANCE) + " " + num(nc.epsu);
 }
 
 /* what a stopped orbit's no-convergence most likely needs: the mesh (W877), as the Numerics show it; nothing for an
    equilibrium branch, which has no mesh */
 std::string mesh_hint(const AutoxParts &s, const AutoxStopAt &at)
 {
-    return at.boundary ? "; the orbit may need a larger mesh.intervals (now " + std::to_string(s.autox_state->options.ntst) + ")" : "";
+    return at.boundary ? "; the orbit may need a larger " + key(AUTOX_NUM_MESH_INTERVALS) + " (now " + std::to_string(s.autox_state->options.ntst) + ")" : "";
 }
 
 /* the linear system the last Newton step solved was singular */
@@ -69,19 +81,19 @@ std::string describe(const AutoxParts &s, const AutoxStop &st, int why, const Au
     switch (why) {
     case AUTOX_STOP_PAR_MIN:
         value = at.par, limit = at.rl0;
-        return par_name(s, at.ipar) + " reached limits.parameter_min (" + num(at.rl0) + ")";
+        return par_name(s, at.ipar) + " reached " + key(AUTOX_NUM_PARAMETER_MIN) + " (" + num(at.rl0) + ")";
     case AUTOX_STOP_PAR_MAX:
         value = at.par, limit = at.rl1;
-        return par_name(s, at.ipar) + " reached limits.parameter_max (" + num(at.rl1) + ")";
+        return par_name(s, at.ipar) + " reached " + key(AUTOX_NUM_PARAMETER_MAX) + " (" + num(at.rl1) + ")";
     case AUTOX_STOP_NORM_MIN:
         value = at.norm, limit = at.a0;
-        return "the norm reached limits.norm_min (" + num(at.a0) + ")";
+        return "the norm reached " + key(AUTOX_NUM_NORM_MIN) + " (" + num(at.a0) + ")";
     case AUTOX_STOP_NORM_MAX:
         value = at.norm, limit = at.a1;
-        return "the norm reached limits.norm_max (" + num(at.a1) + ")";
+        return "the norm reached " + key(AUTOX_NUM_NORM_MAX) + " (" + num(at.a1) + ")";
     case AUTOX_STOP_NPTS:
         value = static_cast<double>(at.pt), limit = static_cast<double>(at.nmx);
-        return "the branch reached limits.steps (" + std::to_string(at.nmx) + ")";
+        return "the branch reached " + key(AUTOX_NUM_MAX_STEPS) + " (" + std::to_string(at.nmx) + ")";
     case AUTOX_STOP_USER:
         return "by the user (Stop)";
     case AUTOX_STOP_MARK:
@@ -89,18 +101,18 @@ std::string describe(const AutoxParts &s, const AutoxStop &st, int why, const Au
         return par_name(s, at.ipar) + " reached a Mark value set to stop (" + num(at.par) + ")";
     case AUTOX_STOP_NOCONV_FIXED:
         value = st.noconv.ds;
-        return "no convergence with a fixed step size (step.adapt_every 0" + newton(st.noconv) + ")" + singular(st.noconv);
+        return "no convergence with a fixed step size (" + key(AUTOX_NUM_STEP_ADAPT_EVERY) + " 0" + newton(st.noconv) + ")" + singular(st.noconv);
     case AUTOX_STOP_NOCONV_MIN:
         value = st.noconv.ds, limit = st.noconv.dsmin;
-        return "no convergence even at the smallest step (step.min " + num(st.noconv.dsmin) + newton(st.noconv) + ")" +
+        return "no convergence even at the smallest step (" + key(AUTOX_NUM_MIN_STEP_SIZE) + " " + num(st.noconv.dsmin) + newton(st.noconv) + ")" +
                singular(st.noconv) + mesh_hint(s, at);
     case AUTOX_STOP_NOCONV_SWITCH_FIXED:
         value = st.noconv.ds;
-        return "no convergence switching branches with a fixed step size (step.adapt_every 0" + newton(st.noconv) + ")" +
+        return "no convergence switching branches with a fixed step size (" + key(AUTOX_NUM_STEP_ADAPT_EVERY) + " 0" + newton(st.noconv) + ")" +
                singular(st.noconv);
     case AUTOX_STOP_NOCONV_SWITCH_MIN:
         value = st.noconv.ds, limit = st.noconv.dsmin;
-        return "no convergence switching branches, even at the smallest step (step.min " + num(st.noconv.dsmin) +
+        return "no convergence switching branches, even at the smallest step (" + key(AUTOX_NUM_MIN_STEP_SIZE) + " " + num(st.noconv.dsmin) +
                newton(st.noconv) + ")" + singular(st.noconv) + mesh_hint(s, at);
     case AUTOX_STOP_NOCONV:
         return "no convergence";
@@ -206,7 +218,7 @@ void autox_stop_merge(AutoxStop &shown, AutoxStop &&run)
 void autox_stop_last(const AutoxStop &st, AutoxStopInfo *out)
 {
     out->why = st.last_why;
-    out->key = keys[st.last_why];
+    out->key = stop_key(st.last_why);
     out->text = st.last_text.c_str();
     out->br = st.last_br;
     out->pt = st.last_pt;
@@ -227,7 +239,7 @@ void autox_stop_branch_end(AutoxRun &run, const AutoxStopAt *at)
         st.last_value = value;
         st.last_limit = limit;
         st.last_text = std::move(text);
-        st.ends.push_back({why, keys[why], st.last_br, st.last_pt, st.last_text});
+        st.ends.push_back({why, stop_key(why), st.last_br, st.last_pt, st.last_text});
         /* no convergence is no limit the user set: said where autoX's Output is not shown too */
         if (why >= AUTOX_STOP_NOCONV && why <= AUTOX_STOP_NOCONV_SWITCH_MIN && !xpp::log_autox_enabled())
             xpp::log(XPP_LOG_WARN, "autoX: branch {:d} stopped at point {:d}: {}\n", st.last_br, st.last_pt, st.last_text);

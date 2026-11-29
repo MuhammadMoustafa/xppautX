@@ -442,8 +442,7 @@ void directions_settings(xpp::Session &s, double step)
     put(xpp::AUTOX_NUM_PARAMETER_MAX,1.5);
     put(xpp::AUTOX_NUM_MESH_INTERVALS,15);
     put(xpp::AUTOX_NUM_MAX_BRANCH_SWITCHES,0);
-    std::string why;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),set));
     s.parser.constants[s.model().upar_con[0]]=0.05;
     std::fill(s.last_ic.begin(),s.last_ic.end(),0.0);
 }
@@ -667,8 +666,7 @@ void check_directions_stopped(unsigned threads)
     slow.num[xpp::AUTOX_NUM_MAX_STEP_SIZE]=1e-6;
     slow.has_num[xpp::AUTOX_NUM_OUTPUT_EVERY]=1;
     slow.num[xpp::AUTOX_NUM_OUTPUT_EVERY]=10;
-    std::string why;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),slow,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),slow));
     /* the steady state at p0 = 0.05, so the start needs no Newton refinement */
     s.last_ic[0]=0.06282240276322631;
     s.last_ic[1]=0.2931712128950587;
@@ -815,8 +813,7 @@ void check_session_round_trip(const xpp::TempDir &tmp)
     mark_set.nmarks=128;
     mark_set.mark_name.resize(128,"T");
     for(int i=0;i<128;i++)mark_set.mark_value.push_back(awk(i));
-    std::string why;
-    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),mark_set,why)==0);
+    CHECK(xpp::autox_settings_apply(xpp::autox_parts(s),mark_set));
     const xpp::AutoxSettingsSet before = xpp::autox_settings_now(xpp::autox_parts(xpp::client_session()));
     /* a second view (W50), the norm, a zoom of its own; the first active */
     xpp::autox_new_view(xpp::autox_parts(xpp::client_session()), xpp::next_window_name(xpp::client_session(), xpp::WindowKind::diagram));

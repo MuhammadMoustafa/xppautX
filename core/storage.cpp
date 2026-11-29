@@ -89,9 +89,9 @@ void OwnedColumn::clear() noexcept
   d_.shrink_to_fit();
 }
 
-Column OwnedColumn::view() const noexcept
+Column OwnedColumn::view() noexcept
 {
-  return wide_?Column(const_cast<double *>(d_.data())):Column(const_cast<float *>(f_.data()));
+  return wide_?Column(d_.data()):Column(f_.data());
 }
 
 Column DataStore::pool_column(int c) const noexcept

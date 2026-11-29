@@ -690,7 +690,7 @@ class SessionEquilibriumModel final : public EquilibriumModel {
 public:
   SessionEquilibriumModel(AnalysisParts &s,int n,double time) : s_(s), n_(n), time_(time) { job::compute_begin(); } /* what Escape stops (xpp_job.h) */
   ~SessionEquilibriumModel() override { job::compute_end(); }
-  void rhs(const double *x,double *f) override { s_.integrator->rhs(time_,const_cast<double *>(x),f,n_); }
+  void rhs(const double *x,double *f) override { s_.integrator->rhs(time_,x,f,n_); }
   void jacobian(const double *x,const double *f0,double eps,const JacobianForm &form,double *out) override
   {
     xpp::jacobian(s_,time_,x,f0,n_,eps,form,out);

@@ -48,7 +48,7 @@ namespace xpp {
 
 /*   more general mixed boundary types   */
 
-void do_bc(xpp::AnalysisParts &s, double *y__0, double t0, double *y__1, double t1, double *f, int n)
+void do_bc(xpp::AnalysisParts &s, const double *y__0, double t0, const double *y__1, double t1, double *f, int n)
 {
  int n0=s.model().prime_start;
  int i;

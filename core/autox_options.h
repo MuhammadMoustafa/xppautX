@@ -88,11 +88,11 @@ void autox_settings_reload(AutoxParts s, const AutoxSettingsSet &kept);
    axes keys and `view`: applied, they give the view its axes back */
 AutoxSettingsSet autox_settings_view(const AutoxParts &s, int view);
 
-/* check the set against the model and apply it all, or nothing: 0 when
-   applied, -1 with why (a sentence naming the bad value) when not. Axes
-   (plot type, names, ranges, fit) draw the diagram again when autoX's
-   window is open, as the AutoxPlot form does. Nothing is thrown. */
-int autox_settings_apply(AutoxParts s, const AutoxSettingsSet &set, std::string &why);
+/* check the set against the model and apply it all, or nothing: the Error
+   names the bad value when it is refused. Axes (plot type, names, ranges,
+   fit) draw the diagram again when autoX's window is open, as the AutoxPlot
+   form does. Nothing is thrown. */
+Result<> autox_settings_apply(AutoxParts s, const AutoxSettingsSet &set);
 /* the same checks, nothing applied, as the diagram will be when it has
    views views (-1: the views s has; a file's autox views restore them): the
    Error says why, its field the key of the value that is wrong ("ntst",

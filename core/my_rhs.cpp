@@ -408,7 +408,7 @@ void set_fix_rhs(xpp::RunParts &s, double t, double *y)
   xpp::eval_all_nets(s);
 }
 
-int my_rhs(xpp::RunParts &s, double t, double *y, double *ydot, int neq)
+int my_rhs(xpp::RunParts &s, double t, const double *y, double *ydot, int neq)
 {
   const xpp::Model &m=s.model();
   /* a build due starts, finished code is taken: here, never mid-evaluation (W715); asked at every call, so first the cheap question */
@@ -454,7 +454,7 @@ void rhs_only(xpp::RunParts &s, double *ydot)
   equation_values(s.model(),ydot,[&](const xpp::Program &p){return xpp::evaluate(s.parser,p);});
 }
  
-void vec_rhs(double t, double *y, double *ydot, int neq)
+void vec_rhs(double t, const double *y, double *ydot, int neq)
 {
 
 }
