@@ -181,8 +181,12 @@ struct Program {
    compiles) the thread finishes on its own and its result goes with the build. A run with no processor to spare waits for
    the thread at once it is started (model_native.cpp, W817). */
 struct NativeBuild {
+    native::Compiler compiler = native::Compiler::MIR; /* the compiler the thread runs: MIR's build, or TinyCC's on a thread of its own (W895) */
+    /* W895: the build the slot holds is its head, the one in progress: with a processor to spare TinyCC's build on its thread heads
+       the chain and MIR's build is its next, taken after it (model_native.cpp take_programs); the slot is then master's one slot */
+    std::shared_ptr<NativeBuild> next;
     IrModule ir;            /* the thread's alone once started */
-    Place place;            /* where MIR's error is reported */
+    Place place;            /* where the compiler's error is reported */
     std::string rhs_symbol; /* the programs' build: the right-hand side's function (native_rhs), "" when there is none */
     std::string derived_symbol; /* likewise the derived quantities' one function, "" when there is none */
     bool equations = false; /* the programs' build: native_equations once built */
@@ -241,7 +245,7 @@ struct JacobianProgram {
    the constant's index, ascending), or why the model has none. */
 struct ExactJacobian {
     std::shared_ptr<expr::Symbolic> graph; /* the derivatives' values (expr_derivative.h), when the model has them */
-    std::shared_ptr<NativeBuild> build;  /* MIR's compile of them, until taken (build_native) */
+    std::shared_ptr<NativeBuild> build;  /* MIR's compile of them, until taken (build_native); TinyCC's on a thread heads it with spare processors (W895) */
     std::unique_ptr<native::Code> code;
     JacobianProgram states, time;
     std::vector<std::pair<int, JacobianProgram>> by_constant;

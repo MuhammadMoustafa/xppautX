@@ -5,10 +5,17 @@
 #include "xpp_mem.h"
 #include "native_functions.h"
 #include <cstring>
+#include <mutex>
 #include <new>
 #include <unordered_map>
 
 namespace xpp::tcc {
+
+/* One compile at a time, and no state destroyed under one (W895): TinyCC keeps static state in its tokenizer, symbol tables and
+   code generator (tccpp.c, tccgen.c), so two compilers may not run at once, and a compiler's tcc_delete touches the same state.
+   Never destroyed, like MIR's (xpp_mir.cpp `compiling`): a compile on a thread that a short run's exit leaves running must not
+   find its mutex destroyed. */
+std::mutex &compiling = *new std::mutex;
 
 struct Program::State {
     std::unique_ptr<TCCState, decltype(&tcc_delete)> compiler{tcc_new(), tcc_delete};
@@ -39,10 +46,15 @@ Program::Program(Place place) : state_(std::make_unique<State>())
     if (state_->compiler) tcc_set_error_func(state_->compiler.get(), state_.get(), State::diagnostic);
 }
 
-Program::~Program() = default;
+Program::~Program()
+{
+    const std::lock_guard guard(compiling);
+    state_.reset();
+}
 
 Result<std::unique_ptr<Program>> Program::compile(const IrModule &module, Place place)
 {
+    const std::lock_guard guard(compiling);
     auto source = lower(module, place);
     if (!source) return std::unexpected(source.error());
     auto program = std::unique_ptr<Program>(new Program(std::move(place)));

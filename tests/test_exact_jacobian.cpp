@@ -25,6 +25,7 @@
 #include "autox_nox.h"
 #include "xpp_math.h"
 #include "xpp_error.h"
+#include "xpp_globals.h"
 
 #include <algorithm>
 #include <bit>
@@ -55,6 +56,10 @@ bool close(double exact, double difference)
 
 /* A model of two equations, x' = the program under test and y' = 0, its
    variables x and y and one constant, compiled whole for each program. */
+/* the processors the program measures: one (no spare: TinyCC's code at once, W821), or three (two spare: TinyCC compiles on a thread, W895) */
+unsigned one_processor() { return 1u; }
+unsigned three_processors() { return 3u; }
+
 struct Fixture {
     std::unique_ptr<xpp::Model> model = std::make_unique<xpp::Model>();
     std::unique_ptr<xpp::Session> session = std::make_unique<xpp::Session>(*model);
@@ -80,19 +85,32 @@ struct Fixture {
 
     /* x' = rpn (ENDEXP added), compiled with its exact Jacobian: its derivatives evaluated from their graph
        until MIR's code is built (W717), bit for bit what the code then computes */
-    bool compile(std::vector<int> rpn)
+    bool compile(std::vector<int> rpn, unsigned (*processors)() = one_processor)
     {
+        const auto measured = program.measure_physical_threads;
+        program.measure_physical_threads = processors;
         rpn.push_back(ENDEXP);
         model->programs[0].rpn = std::move(rpn);
         CHECK(compile_model(*session).has_value());
-        if (!xpp::ensure_exact_jacobian(*session)) return false;
+        if (!xpp::ensure_exact_jacobian(*session)) {
+            program.measure_physical_threads = measured;
+            return false;
+        }
         xpp::Session &s = *session;
-        /* W821: TinyCC's functions are in use from the start, MIR's build is pending; the graph's values are the reference, read
-           with the functions taken away */
-        CHECK(model->jacobian.build && model->jacobian.code && model->jacobian.code->compiler()==xpp::native::Compiler::TinyCC && model->jacobian.states.function);
+        auto &j = model->jacobian;
+        if (processors == one_processor) {
+            /* W821: TinyCC's functions are in use from the start, MIR's build is pending */
+            CHECK(j.build && j.code && j.code->compiler()==xpp::native::Compiler::TinyCC && j.states.function);
+        } else {
+            /* W895: TinyCC's functions compile on a thread of their own, the graph's values until the run takes them, and then MIR's
+               build is dropped (the run keeps TinyCC's code, as native_ready does) */
+            CHECK(j.build && j.build->compiler == xpp::native::Compiler::TinyCC && !j.code && !j.states.function);
+            xpp::native_ready(s);
+            CHECK(!j.build && j.code && j.code->compiler()==xpp::native::Compiler::TinyCC && j.states.function);
+        }
+        /* the graph's values are the reference, read with the functions taken away */
         const double point[2] = {0.3, 0.7}, fxy[2] = {f(0, 0.3, 0.7), 0};
         double interpreted[4], tiny[4], compiled[4];
-        auto &j = model->jacobian;
         const auto states = j.states.function, time = j.time.function;
         j.states.function = nullptr;
         j.time.function = nullptr;
@@ -102,6 +120,8 @@ struct Fixture {
         j.time.function = time;
         xpp::exact_jacobian(s, *s.jacobian_scratch, s.parser.native_work, s.parser.constants.data(), 0.0, point, fxy, 2, {xpp::JacobianLayout::RowMajor}, tiny);
         for (int k = 0; k < 4; ++k) CHECK(std::bit_cast<std::uint64_t>(interpreted[k]) == std::bit_cast<std::uint64_t>(tiny[k]));
+        program.measure_physical_threads = measured;
+        if (processors != one_processor) return true;
         s.parser.native_work = model->jacobian.build->due_work; /* MIR's build is due after its work */
         xpp::build_native(s, true);
         CHECK(!model->jacobian.build && model->jacobian.code->compiler() == xpp::native::Compiler::MIR);
@@ -164,6 +184,7 @@ void check_operations()
             continue;
         }
         CHECK(fx.compile({x, y, op}));
+        CHECK(fx.compile({x, y, op}, three_processors)); /* W895: the same derivatives, TinyCC's on a thread */
         /* mod's quotient is not 0 here, and pow's base is above 0 */
         CHECK(fx.agrees(2.3, 0.7, what.c_str()));
         CHECK(fx.agrees(0.3, 0.7, what.c_str()));

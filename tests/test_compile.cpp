@@ -335,7 +335,25 @@ TEST_CASE("test_compile")
     CHECK(xpp::translate_model(s).has_value() && m.native_build && m.native_program->compiler()==xpp::native::Compiler::TinyCC);
     CHECK(xpp::native_ready(s)==m.rhs_impurity.empty() && !m.native_build && m.native_program);
     program.measure_physical_threads=measured_threads;
-    s.numerics->compile=false;
+    /* W895: with a processor to spare TinyCC compiles the programs on a thread of its own, and the run starts on the interpreter: the
+       first evaluations are interpreted (the programs' native pointers are unset until the thread's code is taken), and the later ones
+       native, bit for bit the same. Two processors beyond the core's (three in all) make MIR's build due at once as well; one makes it
+       due once TinyCC's code is in use. */
+    using Count=unsigned (*)();
+    for (const Count count : {Count{[] { return 2u; }}, Count{[] { return 3u; }}}) {
+        program.measure_physical_threads=count;
+        CHECK(xpp::translate_model(s).has_value());
+        CHECK(!m.native_program && m.native_build && m.native_build->compiler==xpp::native::Compiler::TinyCC && !m.native_build->started);
+        CHECK(m.native_build->next && m.native_build->next->compiler==xpp::native::Compiler::MIR && !m.native_build->next->started);
+        CHECK(m.programs[1].compiled && m.programs[1].native==nullptr);
+        const double interpreted=xpp::evaluate(s.parser,m.programs[1]);
+        xpp::build_native(s,false); /* due: the thread starts, and TinyCC's code is taken once it has finished */
+        CHECK(!m.native_build || m.native_build->started || m.native_build->compiler==xpp::native::Compiler::MIR);
+        CHECK(xpp::native_ready(s)==m.rhs_impurity.empty() && !m.native_build);
+        CHECK(m.native_program && m.native_program->compiler()==xpp::native::Compiler::TinyCC && m.programs[1].native!=nullptr);
+        CHECK(xpp::evaluate(s.parser,m.programs[1])==interpreted);
+    }
+        s.numerics->compile=false;
     m.programs[0].rpn=number(0.1);
     CHECK(compile_model(s).has_value());
     CHECK(!m.native_program);
