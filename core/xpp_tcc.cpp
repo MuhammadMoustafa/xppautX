@@ -56,10 +56,13 @@ Program::~Program()
 
 Result<std::unique_ptr<Program>> Program::compile(const IrModule &module, Place place)
 {
+    /* declared before the lock, so a failed compile's Program is destroyed after the lock is let go: ~Program takes it too (W924:
+       destroyed under it, the compile's thread waited on itself, and the core thread on it) */
+    std::unique_ptr<Program> program;
     const std::lock_guard guard(compiling);
     auto source = lower(module, place);
     if (!source) return std::unexpected(source.error());
-    auto program = std::unique_ptr<Program>(new Program(std::move(place)));
+    program.reset(new Program(std::move(place)));
     auto &state = *program->state_;
     auto *compiler = state.compiler.get();
     if (!compiler) return state.failure("cannot create a compiler state");
