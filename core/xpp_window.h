@@ -55,7 +55,8 @@ void set_model(const char *path);
    and an app Finder started (in "/") starts in the home folder, where the start screen's Open
    model dialog begins: args gets the model's name added and the working folder is changed, true
    when args changed; false elsewhere, and when there was no document. Defined by
-   xpp_window_mac.cpp, a stub elsewhere (xpp_window.cpp, xpp_window_loader.cpp): the window is not in the core library. */
+   xpp_window_mac.cpp, a stub in xpp_window_win.cpp (Windows), in xpp_window_loader.cpp (Linux, where the window is a library
+   the core does not link) and in xpp_window.cpp for a build without a window (WINDOW=0). */
 bool adopt_launch_document(std::vector<std::string> &args);
 
 } // namespace xpp::window

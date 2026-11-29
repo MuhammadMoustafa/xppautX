@@ -5,6 +5,7 @@
    other *_win.cpp files): its macros clash with core names such as max,
    MessageBox and VARTYPE, so it includes no core header but xpp_window_internal.h and xpp_win.h. */
 #include "xpp_window_internal.h"
+#include "xpp_window.h"
 #include "xpp_win.h"
 
 
@@ -159,3 +160,7 @@ void place_window(webview_t w)
 
 
 } // namespace xpp::window::platform
+
+/* Windows has no open-documents event: a file the shell starts the program with is an argument, which the command line takes
+   (xppautx_main.cpp), so the window adopts nothing at launch */
+bool xpp::window::adopt_launch_document(std::vector<std::string> &) { return false; }
