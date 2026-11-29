@@ -50,7 +50,7 @@ import sys
 import tempfile
 import time
 
-from common import BENCH, DONE, FOREIGN_ENTRY, FROM_SCRATCH, HERE, PASS1, PLAN, REPO, SHA_CACHE, STOPPED, STALL_SECONDS, STUDIES, TOOLS, competing_record, done_attempts, judge, machine_snapshot, module, physical_cores, save, sha, stalled_rows, timed_rows, wait_until_ready
+from common import BENCH, DONE, FOREIGN_ENTRY, FROM_SCRATCH, HERE, PASS1, PLAN, REPO, SHA_CACHE, STOPPED, STALL_SECONDS, STUDIES, TOOLS, accept_map, competing_record, done_attempts, judge, machine_snapshot, module, physical_cores, save, sha, stalled_rows, timed_rows, wait_until_ready
 
 LOG_TAIL = 40  # lines of a failed attempt's log kept in its failure.json
 DISTURBED_RUNS = 2  # W829: a disturbed run is run again once --ready passes; this many disturbed runs in a row stop the series (never a loop)
@@ -275,7 +275,9 @@ class Run:
         if study == 'large-stiff':
             argv = self.stiff_argv(unit, attempt, machine, flag)
         else:
-            argv = self.argv(study, attempt, machine, '--only', unit, *flag, *(['--reuse', str(source)] if source else []),
+            # W900: the --accept entries that name this unit, so its driver can refuse what a card accepts (common.accepted_unit)
+            accepts = [arg for key, card in a.accept.items() if key.split('/', 1)[-1] == unit for arg in ('--accept', '%s=%s' % (key, card))]
+            argv = self.argv(study, attempt, machine, '--only', unit, *flag, *(['--reuse', str(source)] if source else []), *accepts,
                              repeats=1 if quick else None)
             if a.stop_on_failure:
                 argv += ['--stop-on-failure']
@@ -473,7 +475,7 @@ def main():
     a.out = a.out.resolve()
     if any('=' not in x for x in a.accept):
         p.error('--accept takes STUDY/UNIT[:RUN]=CARD: the card that measured the trade-off')
-    a.accept = dict(x.split('=', 1) for x in a.accept)
+    a.accept = accept_map(a.accept)
     a.out.mkdir(parents=True, exist_ok=True)
     run = Run(a)
     failed, slower, behind, disturbed = [], [], [], []

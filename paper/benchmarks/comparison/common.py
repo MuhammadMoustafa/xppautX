@@ -89,12 +89,14 @@ def parser(description):
     p.add_argument('--reuse', type=Path, help='an earlier attempt of this workload: the rows of a program whose executable, measurement code and input files are unchanged are imported, not run again')
     p.add_argument('--list', action='store_true', help='print the names of the study\'s workloads (its units, W699) as JSON and stop; runs nothing')
     p.add_argument('--plan', action='store_true', help='with --reuse: write plan.json, which rows the earlier attempt supplies and which would run, decided by the same keys the run uses; no timing')
+    p.add_argument('--accept', action='append', default=[], metavar='STUDY/UNIT=CARD', help='a unit whose exact pilots are not equal work, accepted on this card (run.py forwards the entries of its unit; W900)')
     return p
 
 
 def initialize(a):
     global REPEATS
     REPEATS = a.repeats  # read at call time by repetitions, required_repetitions and summarize
+    a.accept = accept_map(a.accept)
     a.out = a.out.resolve()
     a.out.mkdir(parents=True, exist_ok=False)
     a.xppautx, a.xppaut, a.auto_dir = a.xppautx.resolve(), a.xppaut.resolve(), a.auto_dir.resolve()
@@ -874,6 +876,26 @@ def judge(folder, reference):
 # its program first (a row's label, or "row " and the label): this picks the entries that are not xppautX's own.
 FOREIGN_ENTRY = re.compile(r'(row )?(xppaut|auto07p|python)\b')
 FROM_SCRATCH = ('large-stiff', 'server')  # the studies with no earlier attempt: W378's kit and W295's own series
+
+
+def accept_map(values):
+    # --accept STUDY/UNIT[:RUN]=CARD (W893, W894) as a dict: the one parse, run.py's and the drivers'.
+    return dict(x.split('=', 1) for x in values)
+
+
+def accepted_unit(accept, name):
+    # W900: the card that accepts a whole unit (a key without :RUN) for a driver's unit name, or None.
+    cards = {card for key, card in accept.items() if ':' not in key and key.split('/', 1)[-1] == name}
+    return ', '.join(sorted(cards)) or None
+
+
+def foreign_rerun(reuse, name, program):
+    # W900: a row or pilot of another program than xppautX that a run is about to run while its earlier attempt (reuse, the folder
+    # run.py gives the driver) holds this unit: it should have been imported, so the unit stops with the reason; else None. The plan
+    # (W802) checks the keys before any unit runs; a run that sizes its window again (W899) looks under a mode the plan did not know.
+    if program == 'xppautx' or reuse is None or not (reuse / name).is_dir():
+        return None
+    return '%s would run although the earlier attempt holds %s: its rows should have been imported (W900)' % (program, name)
 
 
 def write_plan(a, name, would_run, imported):

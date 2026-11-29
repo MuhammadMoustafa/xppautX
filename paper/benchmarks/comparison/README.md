@@ -118,6 +118,15 @@ Drivers take `--only UNIT` (a unit's name, or its model's), `--list` and `--plan
   before anything is run or timed: it prints each such row (study/unit, entry with its reason) and exits non-zero. No option allows
   it: the reader or the key is fixed, or the maintainer rules on a real change of that program's own files. Only `large-stiff`
   (W378's kit) and `server` (W295's own series) have no earlier rows, and a `--check` times nothing and is not stopped.
+- **A driver's unit stops where the report would lose a row** (W900, #982; `--stop-on-failure` ends the series there): pass 1 judges
+  speed and crashes only, so a continuation unit (`continuation.py`) also fails, with its reason in `refused.json` and the attempt log, when:
+  (1) an exact pilot (`xppautx-exact`, `auto07p-exact`) is not equal work against the converged run (`exact_gate_refusal`; the
+  differences are named); (2) a row or pilot of XPPAUT or AUTO-07p that a run would run while the reuse folder holds its unit
+  (`foreign_rerun`: a window re-sized under a new mode, W899, finds no earlier pilot under it, so it is refused, not run again);
+  (3) a row is not equal work (`ROW NOT EQUAL WORK`), which the report would leave unpaired. `--accept UNIT=CARD` (the same option as
+  W893's, forwarded by run.py to the unit's driver as `--accept STUDY/UNIT=CARD`) lets a unit's own (1) and (3) pass; a `:RUN` entry
+  does not. The report's own exceptions (diverged Python, never-reaching ladders, unavailable models, skipped or not-gated pilots,
+  omitted lpc runs) are designed skips the drivers record, not losses, so no stop judges them.
   What the keys leave out is what no program is given: a continuation description's `reason` text and its `differences` (the gate's),
   and an earlier row's description hash is taken from the description that attempt kept (`window.json`, `description.json`), through
   the current `description_sha`, not from the hash it recorded in its day. The python study's dopri8 ladders are reused per program

@@ -14,7 +14,7 @@ import time
 import traceback
 from types import SimpleNamespace
 
-from common import (BENCH, REPO, TOOLS, before_series, command, derived_program_sha, earlier_context, environment, executable_sha,
+from common import (BENCH, REPO, TOOLS, accepted_unit, before_series, command, foreign_rerun, derived_program_sha, earlier_context, environment, executable_sha,
                     initialize, link_tree, mark_reused, measure_sha, on_full_clock, progress, module, parser, reachable_sha, repetitions, rotation,
                     save, selected, sha, short_home, summarize, tracked_text, tree_sha, write_plan, W809_NAMES)
 import autoxcompare as comparison
@@ -451,6 +451,24 @@ def exact_gate(name, d, converged, program, folder):
                 scope='exact Jacobian: special points of the finite-difference pilot, values within the gate\'s tolerances of the converged exact run')
 
 
+def exact_gate_refusal(gates, card):
+    # W900: the exact pilots (label -> gate, each judged against the converged run) that are not equal work refuse their unit, as a
+    # failed gate does, unless the unit is accepted (its card, --accept); None when every one is equal work or the unit is accepted.
+    if card:
+        return None
+    unequal = {label: g for label, g in gates.items() if not g['passed']}
+    if not unequal:
+        return None
+    return dict(passed=False, differences=['%s: %s' % (label, text) for label, g in unequal.items() for text in (g['differences'] or ['not equal work'])],
+                measures=[], unavailable=[], traced_differences=[], scope='exact pilots against the converged run (W900)')
+
+
+def repeat_window(earlier, count, shortest):
+    # W899: the window a restart takes: the earlier attempt's chosen one, so programs not run again compare equal work with those run
+    # now; else one sized from the warm-up's shortest run.
+    return earlier['chosen'] if earlier else max(count + 1, math.ceil(count * MIN_WINDOW / shortest))
+
+
 def by_original(d, ranges):
     return {r['name']: ranges[original_run(r['name'])] for r in d['runs'] if 'skip' not in r}
 
@@ -874,6 +892,12 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                 progress(a, '    ' + line[:240])
             return False
 
+        def refuse(reason):
+            # W900: the unit stops with its reason (a row or pilot a reuse should have imported, a row not equal work), kept in refused.json
+            save(out / 'refused.json', dict(reason=reason))
+            progress(a, 'REFUSED %s/%s: %s' % (name, mode, reason[:400]))
+            return False
+
         phase('our pilot starts')
         initial = native(a, d, out / 'pilot-xppautx', 1, True, 'difference', measured=not a.check and timed)
         phase('our pilot finished')
@@ -912,6 +936,9 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                 ref, metric = saved_reference(out / ('pilot-' + program), program, rd), json.loads((earlier / 'measurement.json').read_text())
                 phase('%s pilot REUSED from %s' % (program, a.reuse))
             else:
+                refusal = foreign_rerun(a.reuse, name, program)  # W900: before the program runs
+                if refusal:
+                    return refuse('%s pilot (%s): %s' % (program, why, refusal))
                 phase('%s pilot starts%s' % (program, ' (not reused: %s)' % why if a.reuse else ''))
                 ref, metric = foreign(a, rd, program, inputs, out / ('pilot-' + program), measured)
                 save(out / ('pilot-' + program) / 'reuse-key.json', pilot_key)
@@ -968,6 +995,9 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                 save(out / 'converged.json', dict(mismatch=converged['mismatch'], description=tightened(d), exact_pilots=gates, errors=errors))
                 for label, g_exact in gates.items():
                     phase('%s pilot against the converged run: %s' % (label, 'equal work' if g_exact['passed'] else 'NOT EQUAL WORK: ' + '; '.join(g_exact['differences'])[:300]))
+                refusal = exact_gate_refusal(gates, accepted_unit(a.accept, name))  # W900: an unequal exact pilot stops its unit
+                if refusal:
+                    return stop(refusal)
         if a.check or not timed:
             save(out / 'completion.json', dict(passed=True, timed=False))
             return True
@@ -1026,6 +1056,9 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                     made = [(r['workload'].rsplit('/', 1)[1], r) for r in recs if r['row'] == 'run']
                     new_records = [dict(mark_reused(a, r), reuse_key=key, equal_work=agreement['passed']) for r in recs]
                 else:
+                    refusal = foreign_rerun(a.reuse, name, program)  # W900: a row of another program is not run again under a reuse
+                    if refusal:
+                        return refuse('%s/%s row %s (%s): %s' % (name, mode, label, source, refusal))
                     if a.reuse:
                         progress(a, '%s/%s: row %s runs fresh: %s' % (name, mode, label, source))
                     if program == 'xppautx':
@@ -1062,6 +1095,8 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                         row_errors[label] = (reused_errors(a, name, mode, d, converged, recs) if recs else None) or converged_errors(name, run_d, converged, program, folder)
                 if not agreement['passed']:
                     progress(a, 'ROW NOT EQUAL WORK: %s/%s %s repetition %d: %s' % (name, mode, label, rep, '; '.join(agreement.get('differences', ['digest changed from repetition 0']))[:300]))
+                    if not accepted_unit(a.accept, name):
+                        return refuse('%s/%s %s repetition %d is not equal work (W900): %s' % (name, mode, label, rep, '; '.join(agreement.get('differences', ['digest changed from repetition 0']))[:300]))
                 for run, metrics in made:
                     if rep == 0 and agreement['passed'] and name in ('E1', 'T1'):
                         shortest = metrics['wall_seconds'] if shortest is None else min(shortest, metrics['wall_seconds'])
@@ -1074,7 +1109,7 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                 # the earlier attempt's choice where there is one, as the first stage takes its window (W899): programs not run
                 # again then compare equal work with those run now
                 earlier = earlier_mode_file(a, name, mode, 'repeat-sizing.json') if a.reuse else None
-                longer = earlier['chosen'] if earlier else max(count + 1, math.ceil(count * MIN_WINDOW / shortest))
+                longer = repeat_window(earlier, count, shortest)
                 save(out / 'repeat-sizing.json', dict(shortest_warmup=shortest, old=count, chosen=longer))
                 return workload(a, name, d, targets, timed, records, mode + '-repeat-%d' % longer, longer)
         save(out / 'completion.json', dict(passed=True, timed=True))
