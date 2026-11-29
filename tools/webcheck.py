@@ -682,10 +682,12 @@ if sess:
     except subprocess.TimeoutExpired:
         p.kill()
 
-# ---- W903: a page that stops reading holds up the core at an event, never a command. Its stream's buffers fill with the
-# answers of a flood of `help` (about 224 KB each), the core is held at the next event, and every POST still answers: the
-# commands behind it queue, the 1025th is refused as busy, and a Stop behind them is still taken. The hang limit is a POST's
-# own timeout; the server drops a stream that reads nothing for 10 s, so a POST that waited for it would end the stream first.
+# ---- W903: a page that stops reading holds up the core at an event, never a command: every POST still answers, the
+# commands behind it queue, the 1025th is refused as busy, and a Stop behind them is still taken. A run that only Stop ends
+# (longrun.odex) holds the queue, and the check's own stream, read on a thread, keeps a page there: the server drops a stream
+# that reads nothing for 10 s, and with no page at all for 10 s more xppautX quits, so a flood that relied on the stalled stream
+# alone to hold the core raced those 20 s (W925: 12 s for 1000 POSTs on a Windows runner busy with CI's other checks, and
+# xppautX had quit before the inbox filled). The hang limit is a POST's own timeout.
 HELP_LINES = 1024  # core/xpp_inbox.h MAX_PENDING_LINES: what the inbox keeps before it refuses a normal line
 
 
@@ -702,6 +704,13 @@ check('W903: a process starts for the stalled-page check', sess is not None)
 if sess:
     p, pt, tk, c = sess
     close_stream(c)
+    c = open_stream(pt, tk)
+    read_events(c, lambda e: e['ev'] == 'done')
+    post_cmd(pt, tk, {'cmd': 'run.initial'})
+    _, comp = read_events(c, lambda e: e['ev'] == 'job.computing', 30)
+    check('W903: the run that holds the queue starts (computing)', comp is not None)
+    c.sk.settimeout(None)  # the reader below ends when the stream does
+    threading.Thread(target=lambda: [None for _ in iter(c.resp.readline, b'')], daemon=True).start()
     stalled = socket.socket()
     stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
     stalled.connect(('127.0.0.1', pt))
@@ -713,8 +722,10 @@ if sess:
         control = post_status(pt, tk, {'cmd': 'run.stop'})  # a control line: read though the inbox is full
     except OSError as e:
         control = str(e)
+    ended = '' if p.poll() is None else ', xppautX ended (exit %s)' % p.returncode
     check('W903: with a page that reads nothing, every command is answered, until the inbox is full (then busy)',
-          statuses.count(204) >= HELP_LINES - 1 and statuses[-1] == 503 and control == 204, '%d answered, last %s, control %s' % (len(statuses), statuses[-1:], control))
+          statuses.count(204) >= HELP_LINES - 1 and statuses[-1:] == [503] and control == 204,
+          '%d answered, last %s, control %s%s' % (statuses.count(204), statuses[-1:], control, ended))
     stalled.close()
     try:
         post_cmd(pt, tk, {'cmd': 'session.quit', 'save': False})
@@ -722,6 +733,7 @@ if sess:
     except (OSError, subprocess.TimeoutExpired):
         p.kill()
         p.wait()
+    c.close()
 
 # ---- W134: one route into the model's folder. An upload (PUT /files/NAME) during a run is refused
 # like the protocol's `file` put (a data command): nothing lands under a computation, whichever way
