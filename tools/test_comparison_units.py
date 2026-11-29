@@ -26,7 +26,6 @@ for flag in ('--out', '--only', '--reuse', '--repeats'):
     p.add_argument(flag)
 p.add_argument('--list', action='store_true')
 p.add_argument('--plan', action='store_true')
-p.add_argument('--accept', action='append', default=[])
 a, _ = p.parse_known_args()
 control = json.loads(Path(os.environ['FAKE_CONTROL']).read_text())
 if a.list:
@@ -45,7 +44,7 @@ if a.plan:
     (out / 'plan.json').write_text(json.dumps(dict(workload=unit, would_run=would_run, imported=len(earlier))))
     sys.exit(0)
 with open(control['log'], 'a') as log:
-    log.write('%s reuse=%s%s\\n' % (unit, Path(a.reuse).name if a.reuse else None, ' accept=' + ','.join(a.accept) if a.accept else ''))
+    log.write('%s reuse=%s\\n' % (unit, Path(a.reuse).name if a.reuse else None))
 if unit in control['fail']:
     sys.exit('the unit raised')
 calls = sum(1 for line in open(control['log']) if line.split()[0] == unit)  # this unit's runs so far, this one included
@@ -169,12 +168,6 @@ class Units(unittest.TestCase):
         self.assertNotIn('screen/a', message)
         ran, message = self.drive(entries=entries)  # a check times nothing: it is not stopped
         self.assertIsNone(message)
-
-    def test_an_accept_of_a_unit_is_forwarded_to_its_driver_and_no_other(self):
-        # W900: run.py gives a unit's driver the --accept entries that name it; the others get none
-        ran, message = self.drive('--accept', 'screen/a=W1')
-        self.assertIsNone(message)
-        self.assertEqual(ran, ['a reuse=None accept=screen/a=W1', 'b reuse=None', 'c reuse=None'])
 
     def test_an_import_is_a_hard_link_not_a_copy(self):
         # W802: an imported run takes no space of its own and survives the removal of the attempt it came from.
@@ -983,9 +976,9 @@ class AutoThreads(unittest.TestCase):
 
 
 class Pass1Stops(unittest.TestCase):
-    # W900: pass 1 stops where the report would lose a row. An accept names a unit (run.py forwards it to the driver); a row or pilot of
-    # another program than xppautX that a run would run while the reuse folder holds its unit is refused; an exact pilot not equal work
-    # against the converged run refuses its unit unless accepted; W899's window follows the earlier attempt's repeat sizing.
+    # W900: pass 1 stops where the report would lose a row: a row or pilot of another program than xppautX that a run would run while
+    # the reuse folder holds its unit is refused; xppautX's exact pilot not equal work against the converged run refuses its unit;
+    # W899's window follows the earlier attempt's repeat sizing.
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory(prefix='w900-pass1-')
         self.reuse = Path(self.scratch.name) / 'attempt-001'
@@ -993,12 +986,6 @@ class Pass1Stops(unittest.TestCase):
 
     def tearDown(self):
         self.scratch.cleanup()
-
-    def test_an_accept_names_a_whole_unit_and_a_run_of_it_is_not_a_unit_accept(self):
-        accept = common.accept_map(['continuation/forced_pp_ns=W894', 'continuation/T1:RUN=W895'])
-        self.assertEqual(common.accepted_unit(accept, 'forced_pp_ns'), 'W894')
-        self.assertIsNone(common.accepted_unit(accept, 'T1'))
-        self.assertIsNone(common.accepted_unit({}, 'forced_pp_ns'))
 
     def test_a_foreign_row_or_pilot_that_would_run_while_the_reuse_folder_holds_its_unit_is_refused(self):
         reason = common.foreign_rerun(self.reuse, 'T1', 'xppaut')
@@ -1008,14 +995,15 @@ class Pass1Stops(unittest.TestCase):
         self.assertIsNone(common.foreign_rerun(self.reuse, 'T2', 'xppaut'))  # a unit the folder does not hold runs as before
         self.assertIsNone(common.foreign_rerun(None, 'T1', 'xppaut'))  # no --reuse
 
-    def test_an_exact_pilot_not_equal_work_refuses_its_unit_unless_its_unit_is_accepted(self):
-        gates = {'xppautx-exact': dict(passed=True, differences=[]),
+    def test_our_exact_pilot_not_equal_work_refuses_its_unit_and_another_programs_does_not(self):
+        # W898's case: forced_pp_ns's exact pilot lost the BP and R2 the converged run has
+        gates = {'xppautx-exact': dict(passed=False, differences=["special points ns_up: [] against ['BP', 'R2']"]),
                  'auto07p-exact': dict(passed=False, differences=['BP 1: 0.5 vs 0.6'])}
-        refusal = continuation.exact_gate_refusal(gates, None)
+        refusal = continuation.exact_gate_refusal(gates)
         self.assertFalse(refusal['passed'])
-        self.assertEqual(refusal['differences'], ['auto07p-exact: BP 1: 0.5 vs 0.6'])
-        self.assertIsNone(continuation.exact_gate_refusal(gates, 'W898'))
-        self.assertIsNone(continuation.exact_gate_refusal({'xppautx-exact': dict(passed=True, differences=[])}, None))
+        self.assertEqual(refusal['differences'], ["xppautx-exact: special points ns_up: [] against ['BP', 'R2']"])
+        self.assertIsNone(continuation.exact_gate_refusal({'xppautx-exact': dict(passed=True, differences=[]),
+                                                           'auto07p-exact': dict(passed=False, differences=['BP 1: 0.5 vs 0.6'])}))
 
     def test_a_repeat_window_follows_the_earlier_attempts_sizing_so_its_rows_compare_equal_work(self):
         # W899: the earlier attempt's chosen window is the one used; without an earlier attempt the window is sized from the warm-up

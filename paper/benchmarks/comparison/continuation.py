@@ -14,7 +14,7 @@ import time
 import traceback
 from types import SimpleNamespace
 
-from common import (BENCH, REPO, TOOLS, accepted_unit, before_series, command, foreign_rerun, derived_program_sha, earlier_context, environment, executable_sha,
+from common import (BENCH, REPO, TOOLS, before_series, command, foreign_rerun, derived_program_sha, earlier_context, environment, executable_sha,
                     initialize, link_tree, mark_reused, measure_sha, on_full_clock, progress, module, parser, reachable_sha, repetitions, rotation,
                     save, selected, sha, short_home, summarize, tracked_text, tree_sha, write_plan, W809_NAMES)
 import autoxcompare as comparison
@@ -451,12 +451,11 @@ def exact_gate(name, d, converged, program, folder):
                 scope='exact Jacobian: special points of the finite-difference pilot, values within the gate\'s tolerances of the converged exact run')
 
 
-def exact_gate_refusal(gates, card):
-    # W900: the exact pilots (label -> gate, each judged against the converged run) that are not equal work refuse their unit, as a
-    # failed gate does, unless the unit is accepted (its card, --accept); None when every one is equal work or the unit is accepted.
-    if card:
-        return None
-    unequal = {label: g for label, g in gates.items() if not g['passed']}
+def exact_gate_refusal(gates):
+    # W900: xppautX's exact pilot (gates: label -> gate, each judged against the converged run) not equal work refuses its unit, as a
+    # failed gate does: the report would drop its rows. AUTO-07p's is its own program's result, reused and never run again; None when
+    # ours is equal work.
+    unequal = {label: g for label, g in gates.items() if label == 'xppautx-exact' and not g['passed']}
     if not unequal:
         return None
     return dict(passed=False, differences=['%s: %s' % (label, text) for label, g in unequal.items() for text in (g['differences'] or ['not equal work'])],
@@ -995,7 +994,7 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                 save(out / 'converged.json', dict(mismatch=converged['mismatch'], description=tightened(d), exact_pilots=gates, errors=errors))
                 for label, g_exact in gates.items():
                     phase('%s pilot against the converged run: %s' % (label, 'equal work' if g_exact['passed'] else 'NOT EQUAL WORK: ' + '; '.join(g_exact['differences'])[:300]))
-                refusal = exact_gate_refusal(gates, accepted_unit(a.accept, name))  # W900: an unequal exact pilot stops its unit
+                refusal = exact_gate_refusal(gates)  # W900: our unequal exact pilot stops its unit
                 if refusal:
                     return stop(refusal)
         if a.check or not timed:
@@ -1095,7 +1094,7 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                         row_errors[label] = (reused_errors(a, name, mode, d, converged, recs) if recs else None) or converged_errors(name, run_d, converged, program, folder)
                 if not agreement['passed']:
                     progress(a, 'ROW NOT EQUAL WORK: %s/%s %s repetition %d: %s' % (name, mode, label, rep, '; '.join(agreement.get('differences', ['digest changed from repetition 0']))[:300]))
-                    if not accepted_unit(a.accept, name):
+                    if program == 'xppautx':  # W900: ours stops the unit; another program's (hen_tr's XPPAUT, no R2-R4) is its own, reused
                         return refuse('%s/%s %s repetition %d is not equal work (W900): %s' % (name, mode, label, rep, '; '.join(agreement.get('differences', ['digest changed from repetition 0']))[:300]))
                 for run, metrics in made:
                     if rep == 0 and agreement['passed'] and name in ('E1', 'T1'):
