@@ -234,7 +234,7 @@ class Incomplete(unittest.TestCase):
     # W902 (#984): a row counted fewer repetitions than the series' passes is incomplete: the page says how many (zero expected), and a
     # final report refuses them unless it is an interim look.
     def row(self, counted, reason=None, program='xppaut'):
-        return dict(study='screen', workload='lecar', program=program, engine=program, counted_repetitions=counted,
+        return dict(study='screen', workload='lecar', program=program, engine=program, repetitions=counted,
                     incomplete=incomplete(dict(counted_repetitions=counted, repetitions_reason=reason)))
 
     def test_a_row_under_five_is_incomplete_and_a_long_row_counts_one_by_design(self):

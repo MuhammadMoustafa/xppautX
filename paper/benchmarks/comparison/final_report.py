@@ -137,7 +137,7 @@ def incomplete(r):
 
 def incomplete_rows(rows):
     # The rows the report shows as incomplete: their study, workload, program and how many repetitions they counted.
-    return [dict(study=r['study'], workload=r['workload'], program=r['program'], engine=r['engine'], counted=r['counted_repetitions'],
+    return [dict(study=r['study'], workload=r['workload'], program=r['program'], engine=r['engine'], counted=r['repetitions'],
                  passes=PASSES) for r in rows if r['incomplete']]
 
 
@@ -366,7 +366,7 @@ def agreements(folders):
 OWN_SECTIONS = ('terman', 'large-stiff', 'server')
 
 
-def compute(final):
+def compute(final, interim=False):
     studies = {s: done_attempts(final, s) for s in STUDIES}  # {study: {unit: its done attempt's folder}}
     folders = {s: [f for unit in units.values() for f in unit_passes(unit)] for s, units in studies.items()}  # a series' passes (W902)
     unequal = exceptions(folders, final)
@@ -440,7 +440,7 @@ def compute(final):
     return dict(screen_tolerance=dict(atol=screen.ATOL, rtol=screen.RTOL, timing_fraction=screen.TIMING_FRACTION),
                 units={s: {u: read(f.parent / DONE) for u, f in units.items()} for s, units in studies.items()}, inventory=inventory, overview=overview, rows=rows, matched=matched, curves=curves, unequal=unequal,
                 agreement=labels, large_stiff=large, audit=audit, terman=terman,
-                gates=gates, scaling_cost=scaling_costs(pooled(folders['scaling'], 'runs.json'), json.loads(SCALING_CASES.read_text())),
+                gates=gates, scaling_cost=scaling_costs(pooled(folders['scaling'], 'runs.json'), json.loads(SCALING_CASES.read_text()), not interim),
                 incomplete=incomplete_rows(rows))
 
 
@@ -1288,7 +1288,7 @@ def main():
     final, out = a.final.expanduser().resolve(), a.out.expanduser().resolve()
     if out == final or final in out.parents:
         parser.error('--out must be outside the read-only frozen series')
-    data = compute(final)
+    data = compute(final, a.interim)
     complete_check(data['incomplete'], a.interim)  # before anything is written: a final report has every row complete (W902)
     data['interim'] = a.interim
     data['overlays'] = read(final / 'overlays/manifest.json')

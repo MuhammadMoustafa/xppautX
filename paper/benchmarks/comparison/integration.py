@@ -1079,14 +1079,15 @@ def main():
         sys.exit('agreement/driver failure; retained results name every failed workload')
 
 
-def scaling_costs(records, cases):
+def scaling_costs(records, cases, complete=True):
+    # complete: every row holds its counted repetitions; False for an interim look at a series still running (W928: the passes so far)
     from statistics import mean
     result = []
     for case in cases:
         for engine in ('xppautx', 'xppaut'):
             rows = {d: [r for r in records if r['workload'] == case['name'] + '-' + d and r['engine'] == engine
                         and r.get('equal_work') and r['repetition'] > 0 and r['row'] == 'run'] for d in ('T', '2T')}
-            if all(rs and len(rs) == required_repetitions(rs) for rs in rows.values()):
+            if all(rs and (len(rs) == required_repetitions(rs) or not complete) for rs in rows.values()):
                 means = {d: mean(r['wall_seconds'] for r in rs) for d, rs in rows.items()}
                 result.append(dict(workload=case['name'], engine=engine, wall_per_model_time=(means['2T'] - means['T']) / (case['steps']['T'] * scaling.DT)))
     return result
