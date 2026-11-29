@@ -80,3 +80,21 @@ Threads break even between 512 and 1024 for lecar and Hodgkin-Huxley and about 2
 outside the collocation). **1024 stays**: it is where the gain starts for the two models whose time is mostly
 collocation, and the gain just above it is small, so a value in 1000 to 2000 would be as good. The value is not
 changed.
+
+### Again after W912 (2026-11-29)
+
+W912 (#994) made the collocation's threads a pool the Session keeps across runs, so a run no longer starts them. The same
+tool and method on master 9cfeda14 (Ubuntu, `--ready`, 15 repetitions interleaved), ratios over 1 thread:
+
+| work | lecar 2 / 4 threads | Hodgkin-Huxley 2 / 4 threads | lrz 2 / 4 threads |
+|---|---|---|---|
+| 128 | 1.04 / 1.04 | | |
+| 256 | 1.07 / 1.09 | | 1.02 / 1.03 (288) |
+| 512 | 1.12 / 1.17 | 1.11 / 1.13 | 1.01 / 1.03 (576) |
+| 1024 | 1.17 / 1.29 | 1.16 / 1.25 | 1.05 / 1.07 (1152) |
+| 2048 | 1.24 / 1.42 | 1.27 / 1.44 | 1.06 / 1.10 (2304) |
+| 4096 | 1.32 / 1.56 | 1.35 / 1.65 | 1.08 / 1.13 (4608) |
+| 16384 | | 1.51 / 1.99 | 1.10 / 1.15 (9216) |
+
+No size measured loses with threads now (the smallest, 128, is level), and the gain is clear from 256: **min_collocation_work
+is 256** (was 1024). Collocation threads change no number (the diagrams are byte-equal at 1 and automatic threads, autoxcompare).

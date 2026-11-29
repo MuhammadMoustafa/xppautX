@@ -14,8 +14,9 @@ class AutoxParallel {
 public:
     // W251 measured no gain past four workers on PY_S1Bf.
     static constexpr unsigned max_threads = 4;
-    // W325 UCRT: work=512 loses, 1280 pays (ndim^2*NTST*NCOL).
-    static constexpr std::ptrdiff_t min_collocation_work = 1024;
+    // Where threads pay (ndim^2*NTST*NCOL): W325 and W598 found 512 losing with threads started per run; with W912's pool kept
+    // across runs no size measured loses (128 up) and the gain is clear from 256 (docs/studies/w598-thread-jobs.md, 2026-11-29).
+    static constexpr std::ptrdiff_t min_collocation_work = 256;
     static unsigned automatic_threads();
     // Choose once after autoX has established the run's dimension and mesh.
     static void select_run(AutoxRun &source, std::ptrdiff_t ndim, std::ptrdiff_t ntst, std::ptrdiff_t ncol);

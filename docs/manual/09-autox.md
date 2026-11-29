@@ -331,7 +331,7 @@ folder (as `threads: auto` or `threads: 4`), applies to every model
 and every run, and is not in a session file. A model that is interpreted, not
 compiled, or that uses random numbers or delays has its collocation computed on one thread
 whatever the count. Small collocation problems also compute on one thread:
-autoX uses workers once `dimension * dimension * mesh.intervals * mesh.collocation_points` reaches 1024. This avoids
+autoX uses workers once `dimension * dimension * mesh.intervals * mesh.collocation_points` reaches 256. This avoids
 the overhead of workers on a small mesh; the selected setting and the
 results stay the same.
 

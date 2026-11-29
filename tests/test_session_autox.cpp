@@ -972,8 +972,8 @@ void check_import(const std::string &autox_text, const xpp::TempDir &tmp)
 
 // W247: a normal form with derived parameters, fixed variables and a user
 // function; compare all stored values, including Floquet eigenvalues.
-// Meshes below and above W325's worker threshold for this two-state, Ncol=4 fixture.
-constexpr long serial_mesh = 17;
+// Meshes below and above the worker threshold (min_collocation_work) for this two-state, Ncol=4 fixture: work 2*2*mesh*4.
+constexpr long serial_mesh = xpp::AutoxParallel::min_collocation_work / (2 * 2 * 4) - 1;
 constexpr long worker_mesh = 64;
 std::deque<xpp::DIAGRAM> collocation_run(unsigned threads, bool compiled, bool impure=false, bool exact=false, long mesh=serial_mesh)
 {
