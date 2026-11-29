@@ -152,7 +152,7 @@ export function flushDisplay(s: Session): void {
   s.displayDones = s.donesOwed;
 }
 
-export function setViewport(s: Session, win: string, viewport: Viewport): void {
+export function showViewport(s: Session, win: string, viewport: Viewport): void {
   s.store.dispatch({type: 'viewport', viewport, win});
   s.display(win, rangesOf(viewport));
 }

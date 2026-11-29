@@ -30,7 +30,7 @@ import {PopOuts, popOutRequest, type ViewKey} from './popout';
 import {fieldKey, valueCommands, type ValueSet} from './store/values';
 import {commandSettings, type AutoxSettingsPatch} from './store/autoxOptions';
 import {activateView, afterAutox, autoxOp, autoxPoint, autoxRun, autoxRunSteps, autoxSettings, checkDiagram, closeAutox, closeView, flushDiagram, grabPoint, grabTake, holdDiagram, importOrbit, selectAutoxView, setDiagramViewport, showAutox} from './sessionDiagram';
-import {answerPixels, aplotHover, aplotKeyScroll, aplotOp, aplotScroll, cancelPick, closeAplot, closeWindow, closedView, confirmPick, display, dragEvent, editPlotAxes, fitView, flushDisplay, flushWindow, joinWindow, kinescopeCapture, kinescopePlay, kinescopeReset, kinescopeStop, movePick, moveWindow, moveWindowBeside, newWindow, onFilm, openAplot, renameWindow, selectWindow, setColormap, setShowEarlier, setShowRuns, setSplitShare, setViewport, splitWindow, stopFilmTimer, useThisView} from './sessionPlot';
+import {answerPixels, aplotHover, aplotKeyScroll, aplotOp, aplotScroll, cancelPick, closeAplot, closeWindow, closedView, confirmPick, display, dragEvent, editPlotAxes, fitView, flushDisplay, flushWindow, joinWindow, kinescopeCapture, kinescopePlay, kinescopeReset, kinescopeStop, movePick, moveWindow, moveWindowBeside, newWindow, onFilm, openAplot, renameWindow, selectWindow, setColormap, setShowEarlier, setShowRuns, setSplitShare, showViewport, splitWindow, stopFilmTimer, useThisView} from './sessionPlot';
 import {addMissingFile, askedName, browserSave, chooseFile, confirmReplace, deliver, exportRowsNow, exportSeveralClose, exportSeveralStart, exportSeveralTick, keepDownload, loadValues, loadValuesPart, nativeFile, offerValuesFile, openFiles, quitAfterDownload, refreshListing, releaseExportFolder, resolveReplace, saveFile, tooBig, upload, uploadArgument} from './sessionFiles';
 import {adoptPage, automaticUpdateCheck, changeSetting, checkForUpdate, closeSettings, downloadUpdate, fetchOptions, fetchSettings, offerUpdate, openOptions, openSettings, openSettingsFile, resetKeymap, sendPage, setKeymap, setPage, showPage, switchUpdate, updateAnswered} from './sessionSettings';
 import type {DisplayPatch} from './sessionPlot';
@@ -685,7 +685,7 @@ export class Session {
   flushDisplay(): void { flushDisplay(this); }
 
   /** window `win`'s zoom changed (a wheel, a drag, a typed range, Reset zoom) */
-  setViewport(win: string, viewport: Viewport): void { setViewport(this, win, viewport); }
+  setViewport(win: string, viewport: Viewport): void { showViewport(this, win, viewport); }
 
   /** the zoom of view `view` of the autoX diagram changed */
   setDiagramViewport(view: number, viewport: Viewport): void { setDiagramViewport(this, view, viewport); }
