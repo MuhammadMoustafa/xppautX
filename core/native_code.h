@@ -1,7 +1,7 @@
 #pragma once
 /* The model's native code (W821): one module's IrModule (expr_ir.h) compiled by one of two compilers behind this interface. TinyCC
    (xpp_tcc.h) compiles it at once, from C text, and is the first tier a run starts on; MIR (xpp_mir.h) generates better code, for the
-   time it takes to compile, and takes over where a run has work enough for it (model_native.cpp chooses when). Both give the same
+   time it takes to compile, and takes over where a run has work enough for it (model_native_build.cpp chooses when). Both give the same
    bits. Nothing above the IR knows which compiler made a Code, except through compiler(). */
 #include "expr_ir.h"
 #include "xpp_error.h"

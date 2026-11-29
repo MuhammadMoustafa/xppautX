@@ -179,11 +179,11 @@ struct Program {
    takes the finished Program at the start of a right-hand side (my_rhs, build_native), never mid-evaluation. The thread is
    detached and holds the build with the Model (a shared_ptr each): when the Model goes first (a reload, a quit while it
    compiles) the thread finishes on its own and its result goes with the build. A run with no processor to spare waits for
-   the thread at once it is started (model_native.cpp, W817). */
+   the thread at once it is started (model_native_build.cpp, W817). */
 struct NativeBuild {
     native::Compiler compiler = native::Compiler::MIR; /* the compiler the thread runs: MIR's build, or TinyCC's on a thread of its own (W895) */
     /* W895: the build the slot holds is its head, the one in progress: with a processor to spare TinyCC's build on its thread heads
-       the chain and MIR's build is its next, taken after it (model_native.cpp take_programs); the slot is then master's one slot */
+       the chain and MIR's build is its next, taken after it (model_native_build.cpp take_programs); the slot is then master's one slot */
     std::shared_ptr<NativeBuild> next;
     IrModule ir;            /* the thread's alone once started */
     Place place;            /* where the compiler's error is reported */

@@ -233,12 +233,12 @@ struct ParserState {
      when it ends (ui_json.cpp) */
   std::optional<Error> step_error;
   /* how many instructions the interpreter has run (a program's count at each evaluation, a sum's body's at
-     each index, a called function's at each call): what says when a native build is due (model_native.cpp
+     each index, a called function's at each call): what says when a native build is due (model_native_build.cpp
      NativeBuild) */
   std::uint64_t interpreted_ops = 0;
   /* the node evaluations of native code the run made on the core thread: each call adds the IR nodes of the function it runs
      (Program::native_nodes, Model::native_rhs_nodes), so a model of many small equations and one of one native right-hand side
-     count alike. What says when MIR's build is worth its compile while TinyCC's code runs (model_native.cpp
+     count alike. What says when MIR's build is worth its compile while TinyCC's code runs (model_native_build.cpp
      NATIVE_EVALUATIONS_BEFORE_BUILD) */
   std::uint64_t native_work = 0;
   /* the Model builder's count of variables read (in_vars) and the named
