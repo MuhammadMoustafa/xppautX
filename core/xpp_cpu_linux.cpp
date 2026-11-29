@@ -42,20 +42,21 @@ std::optional<unsigned> physical_cores()
     const auto may_run = [&](unsigned cpu) { return !restricted || (cpu < CPU_SETSIZE && CPU_ISSET(cpu, &allowed)); };
     // A process kept to efficiency cores counts those: no performance core is its own.
     if (performance && std::none_of(performance->begin(), performance->end(), may_run)) performance.reset();
-    std::set<std::pair<unsigned, unsigned>> cores;
+    // One read per physical core: its thread_siblings_list names every processor of the core, so those are not read again.
+    std::set<unsigned> covered;
+    unsigned cores = 0;
     for (unsigned cpu : *online) {
-        if (!may_run(cpu)) continue;
+        if (!may_run(cpu) || covered.contains(cpu)) continue;
         if (performance && !std::binary_search(performance->begin(), performance->end(), cpu)) continue;
-        const auto base = format("/sys/devices/system/cpu/cpu{}/topology/", cpu);
-        const auto package_text = system_line(LineReader(base + "physical_package_id"));
-        const auto core_text = system_line(LineReader(base + "core_id"));
-        if (!package_text || !core_text) return std::nullopt;
-        const auto package = topology_id(*package_text), core = topology_id(*core_text);
-        if (!package || !core) return std::nullopt;
-        cores.emplace(*package, *core);
+        const auto siblings_text = system_line(LineReader(format("/sys/devices/system/cpu/cpu{}/topology/thread_siblings_list", cpu)));
+        if (!siblings_text) return std::nullopt;
+        const auto siblings = cpu_list(*siblings_text);
+        if (!siblings) return std::nullopt;
+        covered.insert(siblings->begin(), siblings->end());
+        ++cores;
     }
-    if (cores.empty()) return std::nullopt;
-    return static_cast<unsigned>(cores.size());
+    if (cores == 0) return std::nullopt;
+    return cores;
 }
 
 }
