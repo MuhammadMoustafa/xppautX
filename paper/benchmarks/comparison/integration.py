@@ -21,7 +21,6 @@ scaling = module('scaling', BENCH / 'size-scaling/scaling.py')
 PYTHON = TOOLS / 'python-integration'
 sys.path.insert(0, str(PYTHON))
 from odex_model import Odex
-from exportcompare import read_table
 
 from numerics import legacy_method_key, method_rows, numerics_of
 
@@ -208,9 +207,9 @@ def python_verdict(a, model, left, right):
             return json.loads(cached.read_text())['verdict']
     check = module('python_agreement', PYTHON / 'check.py')
     m, n = load(model.with_suffix('.odex'))
-    rows = np.array(read_table(right / 'output.dat'), ndmin=2).astype(np.float32)
+    rows = np.loadtxt(right / 'output.dat', ndmin=2).astype(np.float32)
     run = Run(rows, ['t'] + m.states + m.aux_names, rows[:, 0].tolist(), None)
-    verdict = list(check.judge(m, n, n.method, run, np.array(read_table(left / 'output.dat'), ndmin=2)))
+    verdict = list(check.judge(m, n, n.method, run, np.loadtxt(left / 'output.dat', ndmin=2)))
     save(a.out / 'gates' / 'python-judge' / name, dict(key=key, verdict=verdict))
     return verdict
 
