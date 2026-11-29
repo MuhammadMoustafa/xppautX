@@ -71,11 +71,7 @@ int ask_wait(std::string &b, int id)
     autox_settings_update(s);
     json_flush();
     if (session.generated) {
-        try {
-            script_ask.assign(b, 0, SCRIPT_ASK_MAX);
-        } catch (...) {
-            xpp::out_of_memory("asking");
-        }
+        xpp::guard_alloc("asking", [&] { script_ask.assign(b, 0, SCRIPT_ASK_MAX); });
     }
     send_buf(b);
     if (session.silent && !ask_user) {
@@ -110,11 +106,7 @@ int ask_wait(std::string &b, int id)
            cannot know the id handed out at run time (docs/protocol.md) */
         lid = get_int(line, "id", -1);
         if (is_cmd(line, "answer") && (lid == -1 || lid == id)) {
-            try {
-                answer = line;
-            } catch (...) {
-                xpp::out_of_memory("taking an answer");
-            }
+            xpp::guard_alloc("taking an answer", [&] { answer = line; });
             /* an Abort sent before this answer no longer stops the command */
             if (ask_user) xpp::job::resume(read_line_seq());
             const char *ok = js_find(answer.c_str(), "ok");

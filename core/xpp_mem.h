@@ -39,6 +39,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -130,5 +131,36 @@ private:
    (xpp_http's at_exit): the ERROR, then std::_Exit(1), which runs no exit
    handler and destroys no static that another thread may be using. */
 [[noreturn]] void out_of_memory_now(std::string_view what) noexcept;
+/* a failure no exception may report as a value: an ERROR naming what, then
+   std::_Exit(1) (a thread's body, a callback that must not throw) */
+[[noreturn]] void unexpected_failure_now(std::string_view what) noexcept;
+
+/* The one guard for an allocation a function makes: fn runs and its value
+   is returned; a std::bad_alloc is out_of_memory(what), the loud, final
+   exit. Any other exception is not an out-of-memory and goes on to the
+   caller unchanged. */
+template<class F> decltype(auto) guard_alloc(std::string_view what, F &&fn)
+{
+  try {
+    return std::forward<F>(fn)();
+  } catch (const std::bad_alloc &) {
+    out_of_memory(what);
+  }
+}
+
+/* The guard for code no exception may leave: a thread's body, a noexcept
+   callback or an atexit handler. A std::bad_alloc is out_of_memory_now(what);
+   any other exception is unexpected_failure_now(what). Both end the process,
+   so nothing is swallowed. */
+template<class F> void guard_nothrow(std::string_view what, F &&fn) noexcept
+{
+  try {
+    std::forward<F>(fn)();
+  } catch (const std::bad_alloc &) {
+    out_of_memory_now(what);
+  } catch (...) {
+    unexpected_failure_now(what); /* the one catch-all of the guard: a thread must not throw */
+  }
+}
 } // namespace xpp
 

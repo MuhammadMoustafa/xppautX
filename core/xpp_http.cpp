@@ -358,7 +358,7 @@ void *log_main(void *arg)
     int fd = *static_cast<int *>(arg);
     constexpr size_t LOG_READ_CHUNK = 4096; /* bound each log pipe read and its emitted event */
     std::array<char, LOG_READ_CHUNK> chunk;
-    try {
+    xpp::guard_nothrow("in the HTTP server", [&] {
         for (;;) {
             long r = read_fd(fd, chunk.data(), chunk.size());
             if (r <= 0) break;
@@ -374,9 +374,7 @@ void *log_main(void *arg)
             pthread_mutex_unlock(&lock);
             emit_event(log_event(got));
         }
-    } catch (...) {
-        xpp::out_of_memory_now("in the HTTP server");
-    }
+    });
     return nullptr;
 }
 
@@ -977,11 +975,7 @@ void handle(sock_t s, bool connection_limited, long long head_deadline)
 
 void answer_connection(sock_t s, bool connection_limited, long long head_deadline)
 {
-    try {
-        handle(s, connection_limited, head_deadline);
-    } catch (...) {
-        xpp::out_of_memory_now("in the HTTP server");
-    }
+    xpp::guard_nothrow("in the HTTP server", [&] { handle(s, connection_limited, head_deadline); });
 }
 
 struct Connection {
@@ -1021,11 +1015,7 @@ void *http_main(void *)
             continue;
         }
         std::unique_ptr<Connection> connection;
-        try {
-            connection = std::make_unique<Connection>(Connection{s, accepted_at + HEAD_SECONDS * 1000});
-        } catch (...) {
-            xpp::out_of_memory_now("in the HTTP server");
-        }
+        xpp::guard_nothrow("in the HTTP server", [&] { connection = std::make_unique<Connection>(Connection{s, accepted_at + HEAD_SECONDS * 1000}); });
         if (pthread_create(&t, &detached, connection_main, connection.get()) != 0) {
             refuse_connection(s, "cannot start request thread");
         } else {
@@ -1044,15 +1034,13 @@ void at_exit()
     std::fflush(stdout);
     std::fflush(stderr);
     std::this_thread::sleep_for(std::chrono::milliseconds(EXIT_LOG_GRACE_MS));
-    try {
+    xpp::guard_nothrow("in the HTTP server", [&] {
         std::string line = xpp::format("{},\"code\":{}}}", xpp::events::open(xpp::events::EXIT), saw_bye ? 0 : 1);
         pthread_mutex_lock(&lock);
         srv.exit_event = line;
         pthread_mutex_unlock(&lock);
         emit_event(line);
-    } catch (...) {
-        xpp::out_of_memory_now("in the HTTP server");
-    }
+    });
     pthread_mutex_lock(&lock);
     bool done = saw_bye || released; /* released: the window showing the page is closed */
     pthread_mutex_unlock(&lock);
@@ -1171,11 +1159,7 @@ bool active() { return serving; }
 
 void emit(std::string_view line)
 {
-    try {
-        emit_event(line);
-    } catch (...) {
-        xpp::out_of_memory_now("in the HTTP server");
-    }
+    xpp::guard_nothrow("in the HTTP server", [&] { emit_event(line); });
 }
 
 void release()
@@ -1200,11 +1184,9 @@ void show(bool open)
 {
     print_address(srv.page_url.c_str());
     if (open) {
-        try {
+        xpp::guard_nothrow("in the HTTP server", [&] {
             if (!xpp::process::open_with_system(srv.page_url).has_value()) xpp::log(XPP_LOG_WARN, "open {} in a browser\n", srv.page_url);
-        } catch (...) {
-            xpp::out_of_memory_now("in the HTTP server");
-        }
+        });
     }
 }
 
@@ -1224,11 +1206,7 @@ bool start(int port, bool show, bool open, const OpenableLinks &links)
         xpp::log(XPP_LOG_ERROR, "xppautX: cannot open a port on 127.0.0.1\n");
         return false;
     }
-    try {
-        start_serving(got, show, open);
-    } catch (...) {
-        xpp::out_of_memory_now("in the HTTP server");
-    }
+    xpp::guard_nothrow("in the HTTP server", [&] { start_serving(got, show, open); });
     return true;
 }
 

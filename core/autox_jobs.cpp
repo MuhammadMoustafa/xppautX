@@ -16,6 +16,7 @@
 #include "diagram.h"
 #include "xpp_job.h"
 #include "xpp_log.h"
+#include "xpp_mem.h"
 #include "xpp_ui.h"
 #include "xpp_globals.h"
 #include "model.h"
@@ -189,9 +190,11 @@ std::optional<Error> run_numerics(AutoxRun &run) noexcept
 {
   try {
     return autox_numerics(run);
+  } catch (const std::bad_alloc &) {
+    xpp::out_of_memory("running autoX");
   } catch (const std::exception &e) {
     return Error{"autoX",xpp::format("a job stopped unexpectedly: {}",e.what()),command_place()};
-  } catch (...) {
+  } catch (...) { /* noexcept: a throw of no std type ends the job as an error value, never past the caller */
     return Error{"autoX","a job stopped unexpectedly",command_place()};
   }
 }

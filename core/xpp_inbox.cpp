@@ -114,11 +114,7 @@ bool push_line(std::string_view line, std::string *reply, bool own)
 {
     Item it;
     int q = NORMAL;
-    try {
-        it.line.assign(line);
-    } catch (...) {
-        out_of_memory_now("keeping a line");
-    }
+    xpp::guard_nothrow("keeping a line", [&] { it.line.assign(line); });
     pthread_mutex_lock(&push_lock);
     it.seq = next_seq++;
     const Verdict c = classify ? classify(it.line.c_str(), it.seq) : Verdict::normal;
@@ -138,11 +134,7 @@ bool push_line(std::string_view line, std::string *reply, bool own)
         return false;
     }
     if (q == NORMAL) queues.normal_bytes += it.line.size();
-    try {
-        queues[q].push_back(std::move(it));
-    } catch (...) {
-        out_of_memory_now("queueing a line");
-    }
+    xpp::guard_nothrow("queueing a line", [&] { queues[q].push_back(std::move(it)); });
     /* broadcast: the core may wait on one queue while a line lands in the other */
     pthread_cond_broadcast(&ready);
     pthread_mutex_unlock(&lock);
@@ -158,7 +150,7 @@ void push_own(std::string_view line) { push_line(line, nullptr, true); }
 
 void push_open(const char *path) noexcept
 {
-    try {
+    xpp::guard_nothrow("opening a model", [&] {
         std::string line = R"({"cmd":"session.open_model","file":)";
         xpp::json_append_string(line, path);
         line += '}';
@@ -166,9 +158,7 @@ void push_open(const char *path) noexcept
         queues.own_open_line = line;
         pthread_mutex_unlock(&lock);
         push_own(line);
-    } catch (...) {
-        xpp::out_of_memory("opening a model");
-    }
+    });
 }
 
 bool take_own_open(std::string_view line)

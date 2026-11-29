@@ -21,6 +21,13 @@ void xpp::out_of_memory_now(std::string_view what) noexcept
     std::_Exit(1);
 }
 
+void xpp::unexpected_failure_now(std::string_view what) noexcept
+{
+    xpp::log(XPP_LOG_ERROR, "unexpected failure {}\n", what);
+    std::fflush(nullptr);
+    std::_Exit(1);
+}
+
 xpp::ZeroedBytes::ZeroedBytes(std::size_t n)
 {
     p_ = std::calloc(n ? n : 1, 1);

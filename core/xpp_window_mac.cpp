@@ -264,7 +264,7 @@ void open_documents(id, SEL, id event, id)
         host_api()->open_model(paths[0].c_str());
     } catch (const std::exception &e) {
         host_api()->log(XPP_LOG_WARN, "xppautX: a document to open was lost: {}\n", e.what());
-    } catch (...) {
+    } catch (...) { /* an Apple Event handler (Objective-C calls it): no exception may leave it */
         host_api()->log(XPP_LOG_WARN, "xppautX: a document to open was lost\n");
     }
 }

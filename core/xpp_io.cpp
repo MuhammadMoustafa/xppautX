@@ -126,7 +126,8 @@ Ptr writer_open(std::string_view path, bool binary)
         }
         if (!w->fp) return nullptr;
         return w;
-    } catch (...) {
+    } catch (const std::bad_alloc &) {
+        /* recoverable: the caller reports the open that failed, so this is not xpp::out_of_memory's exit */
         xpp::log(XPP_LOG_ERROR, "out of memory opening {} for writing\n", path);
         return nullptr;
     }

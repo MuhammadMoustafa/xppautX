@@ -19,7 +19,7 @@ void *xpp::webview_create(bool debug, void *window, int &code, std::string &msg)
         code = -1; /* WEBVIEW_ERROR_UNSPECIFIED */
         msg = e.what();
         return nullptr;
-    } catch (...) {
+    } catch (...) { /* noexcept-style: this returns the library's error code, never throws; a throw of no std type has no message */
         code = -1; /* WEBVIEW_ERROR_UNSPECIFIED */
         msg.clear();
         return nullptr;

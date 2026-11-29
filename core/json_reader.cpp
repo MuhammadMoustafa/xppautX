@@ -204,11 +204,7 @@ std::string js_object_without(const char *obj, std::initializer_list<std::string
 
 bool js_string(const char *v, std::string &out)
 {
-    try {
-        return xpp::json_decode_string(v, out, std::string::npos, /*strict=*/false);
-    } catch (...) {
-        xpp::out_of_memory("reading a command");
-    }
+    return xpp::guard_alloc("reading a command", [&] { return xpp::json_decode_string(v, out, std::string::npos, /*strict=*/false); });
 }
 
 const char *js_element(const char *&cursor)

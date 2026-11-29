@@ -77,11 +77,9 @@ constexpr int diagram_run_points = 2000;
 ClientDiagramView &view_data(int v)
 {
     std::vector<ClientDiagramView> &views = session.client_diagram;
-    try {
+    xpp::guard_alloc("keeping the autoX diagram", [&] {
         if (static_cast<std::size_t>(v) >= views.size()) views.resize(static_cast<std::size_t>(v) + 1);
-    } catch (...) {
-        xpp::out_of_memory("keeping the autoX diagram");
-    }
+    });
     return views[static_cast<std::size_t>(v)];
 }
 
@@ -173,12 +171,10 @@ void j_autox_diagram(xpp::Session &s, int view, const XppDiagPoint *p)
     }
     if (p->live && d.live_from < 0) d.live_from = d.n;
     if (static_cast<size_t>(d.n) == d.dg.size()) {
-        try {
+        xpp::guard_alloc("keeping the autoX diagram", [&] {
             d.dg.resize(d.dg.empty() ? diagram_copy_initial : 2 * d.dg.size());
             d.branches.resize(d.dg.size());
-        } catch (...) {
-            xpp::out_of_memory("keeping the autoX diagram");
-        }
+        });
     }
     d.branches[d.n]=branch;
     d.dg[static_cast<std::size_t>(d.n++)] = *p;
@@ -379,11 +375,7 @@ void diag_flush(const xpp::Session &s, int final)
         for(std::size_t k=0;k<names.size();++k){if(k)e+=',';xpp::json_append_string(e,names[k]);}e+="]}";
         session.client_view_names=names;
         out_line(e.data(), e.size());
-        try {
-            session.client_diagram.resize(static_cast<std::size_t>(n));
-        } catch (...) {
-            xpp::out_of_memory("keeping the autoX diagram");
-        }
+        xpp::guard_alloc("keeping the autoX diagram", [&] { session.client_diagram.resize(static_cast<std::size_t>(n)); });
         session.client_views = n;
     }
     for (int v = 0; v < static_cast<int>(session.client_diagram.size()) && v < session.client_views; v++)

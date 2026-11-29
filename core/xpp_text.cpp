@@ -23,7 +23,7 @@ std::string vformat(std::string_view fmt, std::format_args args) noexcept
 {
     try {
         return std::vformat(fmt, args);
-    } catch (...) {
+    } catch (...) { /* noexcept: no exception may leave; a bad_alloc or a format error alike ends the program here */
         format_failed(__FILE__, __LINE__);
     }
 }
@@ -71,7 +71,7 @@ void vformat_append(std::string &out, std::string_view fmt, std::format_args arg
 {
     try {
         out += std::vformat(fmt, args); /* vformat_to into a back_inserter pushes the characters one by one */
-    } catch (...) {
+    } catch (...) { /* noexcept: no exception may leave; a bad_alloc or a format error alike ends the program here */
         format_failed(__FILE__, __LINE__);
     }
 }

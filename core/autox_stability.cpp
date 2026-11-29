@@ -1,6 +1,7 @@
 #include "autox_unknowns.h"
 /* The stability values of autoX's points: what autoX computed, for which
    point, and what a run's first point takes (autox_stability.h). */
+#include "xpp_mem.h"
 #include <cmath>
 #include <cstdlib>
 #include <span>
@@ -173,7 +174,7 @@ void autox_stability_computed(AutoxStability &st, int br, int pt, std::span<cons
 {
     const size_t n = values.size() / 2;
     AutoxStability::Values &computed = st.computed;
-    try {
+    xpp::guard_alloc("recording a point's stability", [&] {
         computed.br = std::abs(br);
         computed.pt = std::abs(pt);
         computed.re.assign(n, 0.0);
@@ -189,9 +190,7 @@ void autox_stability_computed(AutoxStability &st, int br, int pt, std::span<cons
                 computed.im[i] = im;
             }
         }
-    } catch (...) {
-        forget(computed);
-    }
+    });
 }
 
 int autox_stability_run_start(AutoxStability &st, AutoxStabilityKind run, int isw, AutoxStabilityKind label, AutoxPointCode label_itp,
@@ -208,14 +207,12 @@ int autox_stability_run_start(AutoxStability &st, AutoxStabilityKind run, int is
                 (run == AUTOX_STABILITY_STEADY || run == AUTOX_STABILITY_PERIODIC) &&
                 !(run == AUTOX_STABILITY_PERIODIC && isw == -1 && label_itp.kind == AutoxPointKind::PeriodDoubling);
     if (!same || evr.empty() || evr.size() != evi.size()) return 0;
-    try {
+    xpp::guard_alloc("recording a point's stability", [&] {
         first.pt = 1;
         first.re.assign(evr.begin(), evr.end());
         first.im.assign(evi.begin(), evi.end());
         has_first = true;
-    } catch (...) {
-        forget(first);
-    }
+    });
     return has_first ? 1 : 0;
 }
 
@@ -245,7 +242,7 @@ void autox_stability_run_start_zero_amplitude(AutoxStability &st, double period,
 {
     if (evr.empty() || evr.size() != evi.size() || !(period > 0)) return;
     AutoxStability::Values &first = st.first;
-    try {
+    xpp::guard_alloc("recording a point's stability", [&] {
         first.re.assign(evr.size(), 0.0);
         first.im.assign(evr.size(), 0.0);
         for (std::size_t i = 0; i < evr.size(); i++) {
@@ -261,11 +258,7 @@ void autox_stability_run_start_zero_amplitude(AutoxStability &st, double period,
         first.br = 0;
         st.has_first = true;
         st.first_hopf_start = true;
-    } catch (...) {
-        forget(first);
-        st.has_first = false;
-        st.first_hopf_start = false;
-    }
+    });
 }
 
 int autox_stability_for(const AutoxStability &st, int br, int pt, std::span<double> evr, std::span<double> evi)

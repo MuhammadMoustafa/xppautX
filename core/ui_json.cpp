@@ -298,11 +298,7 @@ void count_deferred()
 
 void defer_line(const char *line, bool refused, bool applied, std::optional<xpp::Result<std::string>> taken)
 {
-    try {
-        session.deferred.push_back({line, read_line_seq(), refused, applied, std::move(taken)});
-    } catch (...) {
-        xpp::out_of_memory("keeping a command");
-    }
+    xpp::guard_alloc("keeping a command", [&] { session.deferred.push_back({line, read_line_seq(), refused, applied, std::move(taken)}); });
     count_deferred();
 }
 
@@ -1034,11 +1030,7 @@ void json_ui_loop(void)
                 player_fire();
                 continue;
             }
-            try {
-                next.line = line;
-            } catch (...) {
-                xpp::out_of_memory("taking a command");
-            }
+            xpp::guard_alloc("taking a command", [&] { next.line = line; });
             next.seq = read_line_seq();
             next.refused = read_line_refused();
             next.applied = false;

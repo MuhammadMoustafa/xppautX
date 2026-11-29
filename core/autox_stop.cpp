@@ -217,7 +217,7 @@ void autox_stop_last(const AutoxStop &st, AutoxStopInfo *out)
 void autox_stop_branch_end(AutoxRun &run, const AutoxStopAt *at)
 {
     AutoxStop &st = run.stop;
-    try {
+    xpp::guard_alloc("recording how an autoX branch ended", [&] {
         const int why = run.jacobian_failure ? AUTOX_STOP_JACOBIAN : autox_stop_why(st, at);
         double value, limit;
         std::string text = describe(*run.parts, st, why, *at, value, limit);
@@ -231,9 +231,7 @@ void autox_stop_branch_end(AutoxRun &run, const AutoxStopAt *at)
         /* no convergence is no limit the user set: said where autoX's Output is not shown too */
         if (why >= AUTOX_STOP_NOCONV && why <= AUTOX_STOP_NOCONV_SWITCH_MIN && !xpp::log_autox_enabled())
             xpp::log(XPP_LOG_WARN, "autoX: branch {:d} stopped at point {:d}: {}\n", st.last_br, st.last_pt, st.last_text);
-    } catch (...) {
-        st.last_why = AUTOX_STOP_NONE;
-    }
+    });
     st.noconv = {}; /* a NOTE says how the next one failed */
 }
 

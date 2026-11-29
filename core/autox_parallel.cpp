@@ -9,6 +9,7 @@
 #include "xpp_globals.h"
 #include "xpp_job.h"
 #include "xpp_error.h"
+#include "xpp_mem.h"
 #include "xpp_text.h"
 #include <algorithm>
 #include <atomic>
@@ -43,6 +44,7 @@ struct AutoxParallel::State {
 
     void execute(unsigned k) noexcept {
         try { job(k); }
+        /* a worker thread's exception of any type is kept and rethrown by the caller (the failures loop below) */
         catch (...) { failures[k] = std::current_exception(); }
     }
     void stop() noexcept {
@@ -118,7 +120,8 @@ void AutoxParallel::prepare(AutoxRun &source, std::ptrdiff_t ndim, std::ptrdiff_
         run->rhs_constants = source.pure_rhs ? source.rhs_constants : s.parser.constants;
         run->rhs_variables = source.pure_rhs ? source.rhs_variables : s.parser.variables;
     }
-} catch (const std::exception &e) { autox_fail(xpp::format("collocation workers: {}",e.what())); }
+} catch (const std::bad_alloc &) { xpp::out_of_memory("collocation workers"); }
+  catch (const std::exception &e) { autox_fail(xpp::format("collocation workers: {}",e.what())); }
 
 void AutoxParallel::publish_rhs(AutoxRun &source) {
     // The serial loop leaves the final interval's last finite-difference
@@ -180,9 +183,12 @@ void AutoxParallel::intervals(std::ptrdiff_t n, const std::function<void(std::pt
     for (const auto &failure : state_->failures) if (failure) {
         try { std::rethrow_exception(failure); }
         catch (const AutoxFailed &) { throw; }
+        catch (const std::bad_alloc &) { xpp::out_of_memory("collocation worker"); }
         catch (const std::exception &e) { autox_fail(xpp::format("collocation worker: {}",e.what())); }
+        /* a failure of no type the above names (a worker's own throw): an autoX error, never silent */
         catch (...) { autox_fail("collocation worker: unknown failure"); }
     }
 } catch (const AutoxFailed &) { throw; }
+  catch (const std::bad_alloc &) { xpp::out_of_memory("collocation dispatch"); }
   catch (const std::exception &e) { autox_fail(xpp::format("collocation dispatch: {}",e.what())); }
 } // namespace xpp

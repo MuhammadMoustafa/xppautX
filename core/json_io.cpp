@@ -42,11 +42,7 @@ FILE *proto;
 /* one step of building an event: a failed allocation ends the program */
 template <class F> static void build_event(F &&step)
 {
-    try {
-        step();
-    } catch (...) {
-        xpp::out_of_memory("building an event");
-    }
+    xpp::guard_alloc("building an event", std::forward<F>(step));
 }
 
 void buf_add(std::string &b, const char *s, size_t n)
@@ -380,11 +376,7 @@ void read_stdin_lines()
 
 void *stdin_main(void *)
 {
-    try {
-        read_stdin_lines();
-    } catch (...) {
-        xpp::out_of_memory_now("reading stdin");
-    }
+    xpp::guard_nothrow("reading stdin", read_stdin_lines);
     xpp::inbox::close();
     return nullptr;
 }

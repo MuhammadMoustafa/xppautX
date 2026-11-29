@@ -400,11 +400,7 @@ Result<double> autox_settings_num_parse(int i, std::string_view text)
 
 AutoxSettingsSet autox_settings_now(const AutoxParts &s)
 {
-    try {
-        return settings_now(s);
-    } catch (...) {
-        xpp::out_of_memory("reading autoX's options");
-    }
+    return xpp::guard_alloc("reading autoX's options", [&] { return settings_now(s); });
 }
 
 void autox_settings_reload(AutoxParts s, const AutoxSettingsSet &kept)
@@ -445,14 +441,12 @@ void autox_settings_reload(AutoxParts s, const AutoxSettingsSet &kept)
 
 AutoxSettingsSet autox_settings_view(const AutoxParts &s, int view)
 {
-    try {
+    return xpp::guard_alloc("reading autoX's options", [&] {
         AutoxSettingsSet set;
         axes_of(s, s.autox_state->views[static_cast<std::size_t>(view)].axes, set);
         set.view = view;
         return set;
-    } catch (...) {
-        xpp::out_of_memory("reading autoX's options");
-    }
+    });
 }
 
 Result<> autox_settings_check(const AutoxParts &s, const AutoxSettingsSet &set, int views)
@@ -463,17 +457,7 @@ Result<> autox_settings_check(const AutoxParts &s, const AutoxSettingsSet &set, 
 
 int autox_settings_apply(AutoxParts s, const AutoxSettingsSet &set, std::string &why)
 {
-    try {
-        if (apply(s, &set, why)) return 0;
-    } catch (...) {
-        /* Validation builds held marks before any option is written. */
-        why.clear();
-        try {
-            why = "out of memory";
-        } catch (...) {
-        }
-    }
-    return -1;
+    return xpp::guard_alloc("applying autoX's options", [&] { return apply(s, &set, why) ? 0 : -1; });
 }
 
 namespace {

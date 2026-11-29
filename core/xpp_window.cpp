@@ -344,7 +344,7 @@ void open_url_cb(const char *id, const char *request, void *arg, xpp::Result<> (
         if (request && std::strlen(request) <= REQUEST_LIMIT) result = open(xpp::webview_json_value(request, "", 0));
     } catch (const std::exception &e) {
         result = xpp::fail(std::string(what), e.what(), xpp::Place{std::string(where), 1});
-    } catch (...) {
+    } catch (...) { /* a C callback the window library calls: no exception may leave it */
         result = xpp::fail(std::string(what), "request failed", xpp::Place{std::string(where), 1});
     }
     const std::string reply = result ? "null" : xpp::webview_json_quote(result.error().text());

@@ -199,18 +199,16 @@ std::vector<unsigned char> ask_pixels(int win, int film, int *w, int *h)
     constexpr int max_picture_dimension = 8192;
     if (!v || *v != '"' || *w <= 0 || *h <= 0 || *w > max_picture_dimension || *h > max_picture_dimension) return rgb;
     size_t n = static_cast<size_t>(*w) * static_cast<size_t>(*h) * 3;
-    try {
+    xpp::guard_alloc("taking a picture", [&] {
         std::string bytes;
         bytes.reserve(n + 2);
         xpp::Base64Decoder d(bytes);
         for (v++; *v && *v != '"' && bytes.size() < n; v++)
             if (!d.feed(*v)) break;
         d.finish();
-        if (bytes.size() != n || *v != '"') return rgb;
+        if (bytes.size() != n || *v != '"') return;
         rgb.assign(bytes.begin(), bytes.end());
-    } catch (...) {
-        xpp::out_of_memory("taking a picture");
-    }
+    });
     return rgb;
 }
 
@@ -362,11 +360,9 @@ void send_aplot(xpp::Session &s, const char *tag)
         BUF_LIT(b, ",\"tag\":");
         buf_str(b, tag);
     }
-    try {
+    xpp::guard_alloc("sending an array plot", [&] {
         if (nx * ny > 0) vals.resize(static_cast<size_t>(nx * ny));
-    } catch (...) {
-        xpp::out_of_memory("sending an array plot");
-    }
+    });
     /* NaN: past the stored rows or columns (left blank) */
     for (j = 0; j < ny; j++) {
         int jb = ap->nstart + ap->nskip * j;

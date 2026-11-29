@@ -1,4 +1,5 @@
 #include "model_autox_numerics.h"
+#include "xpp_mem.h"
 
 #include <algorithm>
 #include <climits>
@@ -80,7 +81,7 @@ std::string autox_num_rule_message(const AutoxNumField &f)
 
 bool autox_num_ok(int i, double v, std::string &why)
 {
-    try {
+    return xpp::guard_alloc("checking autoX's options", [&]() -> bool {
         if (i < 0 || i >= AUTOX_NUM_N) {
             why = "no such autoX option";
             return false;
@@ -92,14 +93,7 @@ bool autox_num_ok(int i, double v, std::string &why)
         if (ok && f.rule == AutoxRule::range) ok = v >= f.lo && v <= f.hi;
         if (!ok) why = xpp::format("{}={}: {}", f.key, xpp::number(v), autox_num_rule_message(f));
         return ok;
-    } catch (...) {
-        why.clear();
-        try {
-            why = "out of memory";
-        } catch (...) {
-        }
-    }
-    return false;
+    });
 }
 
 
