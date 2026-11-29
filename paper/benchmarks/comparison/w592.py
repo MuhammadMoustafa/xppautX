@@ -24,6 +24,7 @@ from types import SimpleNamespace
 from common import BENCH, REPO, before_series, bytes_sha, done_attempts, environment, physical_cores, save, sha, short_home, wait_until_ready
 from continuation import aggregate, native
 from integration import convert
+import checkrun  # every job stops with the run, a signal included (W908); the tools path is set by common
 
 FROZEN = Path.home() / 'xppautx-comparison/results'  # the folder of record (W807): the frozen run's rows went with final/
 OLD_ROOT, NEW_ROOT = '/home/muhammad/xppautx-comparison/w583-final-2/', str(FROZEN) + '/'  # the series moved its folder after it ran
@@ -105,7 +106,8 @@ def provenance(a, folder):
 def start(folder, argv, home, cpu):
     folder.mkdir(parents=True)
     out = (folder / 'run.log').open('w')
-    return subprocess.Popen(['taskset', '-c', str(cpu), *map(str, argv)], cwd=folder, env=environment(home), stdout=out, stderr=subprocess.STDOUT)
+    return checkrun.launch(['taskset', '-c', str(cpu), *map(str, argv)], program=os.path.basename(str(argv[0])), cwd=folder, env=environment(home),
+                           stdout=out, stderr=subprocess.STDOUT)  # taskset execs the program: its record names the program (W908)
 
 
 def group(a, models, cores, ks, mode, home):
@@ -117,10 +119,14 @@ def group(a, models, cores, ks, mode, home):
         if mode == 'concurrent':
             procs = [start(base / str(i), argv(k), home, cores[i]) for i, k in enumerate(ks)]
             codes = [p.wait() for p in procs]
+            for p in procs:
+                checkrun.stop(p)
         else:
             codes = []
             for i, k in enumerate(ks):
-                codes.append(start(base / str(i), argv(k), home, cores[i]).wait())
+                p = start(base / str(i), argv(k), home, cores[i])
+                codes.append(p.wait())
+                checkrun.stop(p)
         wall = time.perf_counter() - began
         return wall, [sha(base / str(i) / 'output.dat') if c == 0 and (base / str(i) / 'output.dat').exists() else None for i, c in enumerate(codes)]
     finally:

@@ -50,6 +50,7 @@ import sys
 import tempfile
 import time
 
+import checkrun  # the programs started here stop with the run, a signal included (W908)
 from autoxcompare import CODIM_TWO, HOMCONT, SPECIAL_TYPES, completed, read_description
 from odex_model import Odex, Refused, INTRINSICS
 from comparison_measure import clock, elapsed, run_foreground
@@ -832,13 +833,13 @@ def execute_xppaut(d, odex, eqs, start, binary, keep, name, measurements=None, p
         model = work / 'model.ode'
         text, hom = xppaut_model(d, odex, eqs, start)
         model.write_text(text, encoding='utf-8')
-        xvfb = subprocess.Popen(['Xvfb', DISPLAY, '-screen', '0', '1600x1200x24', '-nolisten', 'tcp'],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        xvfb = checkrun.launch(['Xvfb', DISPLAY, '-screen', '0', '1600x1200x24', '-nolisten', 'tcp'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         wait_for('Xvfb', lambda: subprocess.run(['xdpyinfo', '-display', DISPLAY], capture_output=True).returncode == 0, 30)
         log = work / 'xppaut.log'
         launched = time.perf_counter() if measurements is not None else None
-        xpp = subprocess.Popen([os.path.abspath(binary), model.name], cwd=work, stdout=open(log, 'w'), stderr=subprocess.STDOUT,
-                               env={**os.environ, **(process_env or {}), 'DISPLAY': DISPLAY, 'HOME': str(work), 'LC_ALL': 'C'})
+        xpp = checkrun.launch([os.path.abspath(binary), model.name], cwd=work, stdout=open(log, 'w'), stderr=subprocess.STDOUT,
+                              env={**os.environ, **(process_env or {}), 'DISPLAY': DISPLAY, 'HOME': str(work), 'LC_ALL': 'C'})
         main = window('XPP')
         if measurements is not None:
             key_start = time.perf_counter()
@@ -1037,9 +1038,8 @@ def execute_xppaut(d, odex, eqs, start, binary, keep, name, measurements=None, p
         return points, stab, failed, curves
     finally:
         for p in (xpp, xvfb):
-            if p is not None and p.poll() is None:
-                p.kill()
-                p.wait()
+            if p is not None:
+                checkrun.stop(p)
         if keep:
             shutil.copytree(work, keep / name, dirs_exist_ok=True)
         shutil.rmtree(work, ignore_errors=True)

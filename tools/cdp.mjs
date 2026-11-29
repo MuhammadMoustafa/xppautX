@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import net from 'node:net';
 
 const win = process.platform === 'win32';
@@ -308,15 +309,19 @@ export async function waitForExit(proc, timeoutMs = EXIT_TIMEOUT_MS) {
   });
 }
 
-/* ---- what a run starts (W891) ---------------------------------------------
+/* ---- what a run starts (W891, W908) ---------------------------------------
    Every process a check starts (Chrome, xppautX in browser mode) is spawned as the leader of its
    own process group (its tree on Windows, by taskkill) and recorded in this run's record file,
-   build's sibling in the temp folder: xppweb2-run-<pid>.json, with the run's profile. Every exit
-   of the run stops them and removes the profile through cleanupRun(): the end of a check, an
-   exception, process.exit, SIGINT, SIGTERM, SIGHUP. A SIGKILL of this process cannot be caught;
-   the next run's cleanStaleRuns() stops what a dead run left, by its record. */
+   the one record of tools/checkrun.py (W908): xppcheck-run-<pid>.json in the temp folder, with the
+   run's profile among its folders. Every exit of the run stops them and removes the profile through
+   cleanupRun(): the end of a check, an exception, process.exit, SIGINT, SIGTERM, SIGHUP. A SIGKILL of
+   this process cannot be caught: the next check to start sweeps what a dead run left (checkrun.py's
+   sweep, which cleanStaleRuns runs too). */
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-const runRecord = path.join(os.tmpdir(), `xppweb2-run-${process.pid}.json`);
+const RECORD_PREFIX = 'xppcheck-run-';
+const runRecord = path.join(os.tmpdir(), `${RECORD_PREFIX}${process.pid}.json`);
+const CHECKRUN = fileURLToPath(new URL('checkrun.py', import.meta.url));
+const REPO_ROOT = path.dirname(path.dirname(CHECKRUN));
 const owned = []; /* {proc, name, marker}: the processes this run started and has not stopped */
 let runProfile = null; /* the Chrome profile folder this run made */
 let recording = false; /* the record file exists: saveRecord() keeps it current */
@@ -324,18 +329,6 @@ let hooked = false;
 
 function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-}
-
-/* a process that is still the program a record names (the PID may have been reused): on Windows its image
-   name in tasklist; elsewhere its command line must hold the marker (the browser's own profile argument, or
-   xppautX's name, which Chrome's launcher path does not always show) */
-function isProgram(pid, name, marker) {
-  if (win) {
-    const r = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], {encoding: 'utf8'});
-    return r.status === 0 && r.stdout.toLowerCase().includes(name.toLowerCase());
-  }
-  const r = spawnSync('ps', ['-o', 'args=', '-p', String(pid)], {encoding: 'utf8'});
-  return r.status === 0 && r.stdout.includes(marker);
 }
 
 /* kills a process group by its leader's PID (a tree by taskkill on Windows); an exited group is no error */
@@ -346,7 +339,8 @@ function killGroup(pid) {
 
 function saveRecord() {
   if (!recording) return;
-  fs.writeFileSync(runRecord, JSON.stringify({owner: process.pid, profile: runProfile,
+  fs.writeFileSync(runRecord, JSON.stringify({owner: process.pid,
+    folders: runProfile ? [runProfile] : [],
     groups: owned.map(o => ({pid: o.proc.pid, name: o.name, marker: o.marker}))}) + '\n');
 }
 
@@ -394,33 +388,15 @@ export function cleanupRun() {
   return true;
 }
 
-function isOwnProfile(p, tmp) {
-  return typeof p === 'string' && path.dirname(p) === tmp && path.basename(p).startsWith('xppweb2-profile-');
-}
-
-/* Stops what a dead run left (W891, the way W142 clears its download folders): a record whose
-   owner PID is not running has its processes stopped (each verified as the program it recorded)
-   and its profile removed. A profile with no record and an hour old goes too (W105). */
+/* Stops what dead runs left (W891, W908): the sweep is checkrun.py's, one record format and one
+   verification rule for both checks, so this runs it (through uv, from the repo, as every Python
+   tool is run). A profile with no record and an hour old goes too (W105). */
 export function cleanStaleRuns() {
+  const r = spawnSync('uv', ['run', '--locked', 'python', CHECKRUN, '--clean-stale'], {cwd: REPO_ROOT, encoding: 'utf8'});
+  if (r.error || r.status !== 0) console.error(`stale-run sweep (tools/checkrun.py) failed: ${r.error ? r.error.message : r.stderr.trim()}`);
   const tmp = os.tmpdir();
   let names = [];
   try { names = fs.readdirSync(tmp); } catch (e) { return; } /* tmpdir may not be readable */
-  for (const name of names) {
-    const m = /^xppweb2-run-(\d+)\.json$/.exec(name);
-    if (!m || Number(m[1]) === process.pid || alive(Number(m[1]))) continue;
-    const file = path.join(tmp, name);
-    let rec = {};
-    try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { /* unreadable: nothing recorded to stop */ }
-    for (const g of Array.isArray(rec.groups) ? rec.groups : []) {
-      if (Number.isInteger(g.pid) && g.pid > 0 && typeof g.name === 'string' && typeof g.marker === 'string'
-        && isProgram(g.pid, g.name, g.marker)) killGroup(g.pid);
-    }
-    let gone = true;
-    if (isOwnProfile(rec.profile, tmp)) {
-      try { fs.rmSync(rec.profile, {recursive: true, force: true, maxRetries: 5}); } catch (e) { gone = false; }
-    }
-    if (gone) { try { fs.rmSync(file, {force: true}); } catch (e) { /* best effort */ } }
-  }
   const oneHourMs = 60 * 60 * 1000;
   for (const name of names) {
     if (!name.startsWith('xppweb2-profile-')) continue;
