@@ -1759,6 +1759,24 @@ void compile_failed(const SessionParts &s, const Error &error)
     m.rhs_impurity=error.text();
 }
 
+/* TinyCC's build at the head of a slot (W895), taken when it is done: its code placed by `place` unless MIR's, the next, is ready
+   already (MIR's code is never replaced by TinyCC's), its error logged once with its place; MIR's build is then the slot's, due
+   once TinyCC's code is in use, as it is after TinyCC's compile on the core thread */
+template <typename Place>
+void take_tiny(const SessionParts &s, std::shared_ptr<NativeBuild> &slot, bool wait, std::string_view what, Place place)
+{
+    if (!slot || slot->compiler!=native::Compiler::TinyCC) return;
+    const std::shared_ptr<NativeBuild> tiny=taken(s,slot,wait);
+    if (!tiny) return;
+    const std::shared_ptr<NativeBuild> mir=tiny->next;
+    slot=mir;
+    if (!tiny->result) return log(XPP_LOG_WARN,"{}; the run goes on with MIR's code\n",tiny->result.error().text());
+    if (mir && mir->started && mir->finished.load(std::memory_order_acquire)) return;
+    if (Result<> placed=place(*tiny); !placed) return log(XPP_LOG_WARN,"{}; the run goes on with MIR's code\n",placed.error().text());
+    log(XPP_LOG_INFO,"The {} is in use (TinyCC, {})\n",what,wait?"waited for":"compiled on a thread while the run went on");
+    if (mir && !mir->started) mir->due_work=s.parser.native_work;
+}
+
 /* the programs' code taken from their build (build_native). With a processor to spare the build in the slot may be TinyCC's on a thread
    (W895), its MIR build the next: TinyCC's is taken first, its code placed unless MIR's is ready already (MIR's code is never replaced
    by TinyCC's), its error logged once with its place; MIR's build is then the slot's, taken as before. `on_threads`: a run on threads
@@ -1766,19 +1784,8 @@ void compile_failed(const SessionParts &s, const Error &error)
 void take_programs(const SessionParts &s, bool wait, bool on_threads = false)
 {
     Model &m=s.model();
-    if (m.native_build && m.native_build->compiler==native::Compiler::TinyCC) {
-        if (const std::shared_ptr<NativeBuild> tiny=taken(s,m.native_build,wait)) {
-            const std::shared_ptr<NativeBuild> mir=tiny->next;
-            m.native_build=mir;
-            if (!tiny->result) log(XPP_LOG_WARN,"{}; the run goes on with MIR's code\n",tiny->result.error().text());
-            else if (mir && mir->started && mir->finished.load(std::memory_order_acquire)) {} /* MIR's code is ready: it is never replaced by TinyCC's */
-            else if (auto placed=place_programs(m,*tiny->result,tiny->rhs_symbol,tiny->derived_symbol,tiny->equations); placed) {
-                log(XPP_LOG_INFO,"The native code is in use (TinyCC, {})\n",wait?"waited for":"compiled on a thread while the run went on");
-                /* MIR's build follows TinyCC's code, as it does on the core thread: due now that the run has it */
-                if (mir && !mir->started) mir->due_work=s.parser.native_work;
-            } else log(XPP_LOG_WARN,"{}; the run goes on with MIR's code\n",placed.error().text());
-        }
-    }
+    take_tiny(s,m.native_build,wait,"native code",[&](NativeBuild &tiny){
+        return place_programs(m,*tiny.result,tiny.rhs_symbol,tiny.derived_symbol,tiny.equations);});
     /* only a write when there is a build to drop: native_ready runs on the job threads too (autox_parallel), and a write of a null
        pointer is still a write to the Model they share with the core thread's reads (tsancheck) */
     if (on_threads && m.native_build && m.native_program && m.native_program->compiler()==native::Compiler::TinyCC) m.native_build.reset();
@@ -1817,18 +1824,7 @@ Result<> place_jacobian(ExactJacobian &j, std::unique_ptr<native::Code> &code)
 void take_jacobian(const SessionParts &s, bool wait, bool on_threads = false)
 {
     ExactJacobian &j=s.model().jacobian;
-    if (j.build && j.build->compiler==native::Compiler::TinyCC) {
-        if (const std::shared_ptr<NativeBuild> tiny=taken(s,j.build,wait)) {
-            const std::shared_ptr<NativeBuild> mir=tiny->next;
-            j.build=mir;
-            if (!tiny->result) log(XPP_LOG_WARN,"{}; the run goes on with MIR's code\n",tiny->result.error().text());
-            else if (mir && mir->started && mir->finished.load(std::memory_order_acquire)) {} /* MIR's code is ready: it is never replaced by TinyCC's */
-            else if (auto placed=place_jacobian(j,*tiny->result); placed) {
-                log(XPP_LOG_INFO,"The exact Jacobian's native code is in use (TinyCC, {})\n",wait?"waited for":"compiled on a thread while the run went on");
-                if (mir && !mir->started) mir->due_work=s.parser.native_work;
-            } else log(XPP_LOG_WARN,"{}; the run goes on with MIR's code\n",placed.error().text());
-        }
-    }
+    take_tiny(s,j.build,wait,"exact Jacobian's native code",[&](NativeBuild &tiny){return place_jacobian(j,*tiny.result);});
     if (on_threads && j.build && j.code && j.code->compiler()==native::Compiler::TinyCC) j.build.reset();
     const std::shared_ptr<NativeBuild> build=taken(s,j.build,wait);
     if (!build) return;
