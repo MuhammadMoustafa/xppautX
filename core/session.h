@@ -66,6 +66,10 @@ struct XppFrozenCurves; /* graf_par.h */
 struct Mov3d; /* graf_par.h */
 struct PhaseShown; /* phase_data.h */
 struct MarksShown; /* marks_data.h */
+struct PlotClient; /* plot_data.h */
+struct MarksClient; /* marks_data.h */
+struct PhaseClient; /* phase_data.h */
+struct AniClient; /* ani_data.h */
 struct AutoxView; /* autox_state.h */
 struct IntegratorState; /* integrate.h */
 struct SolverWork; /* storage.h */
@@ -99,7 +103,19 @@ struct BoundaryCondition; /* model_parts.h */
 struct GROB; /* grobs.h */
 struct XppSlider; /* model_options.h */
 
+/* The protocol client's state the data modules read and write: what it subscribed to, its sink and what it was sent
+   (the modules' own PlotClient, MarksClient, PhaseClient, AniClient). The front end owns it (ProtocolSession), so it
+   outlives a load, and points each new Session at it (start_model); a Session with none (a unit test, a run with no
+   front end) has no client and the modules send nothing. */
+struct ClientHandles {
+  PlotClient *plot = nullptr;
+  MarksClient *marks = nullptr;
+  PhaseClient *phase = nullptr;
+  AniClient *ani = nullptr;
+};
+
 struct Session {
+  ClientHandles client;
   /* a Session of the Model m (Load) */
   explicit Session(Model &m);
   ~Session();

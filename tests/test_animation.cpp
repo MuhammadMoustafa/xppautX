@@ -158,7 +158,9 @@ TEST_CASE("test_animation")
     auto imported = xpp::read_animation(s, legacy, "test.ani");
     auto roundtrip = converted ? xpp::read_animation(s, *converted, "test.anix") : xpp::Result<xpp::AnimationState>{std::unexpected(converted.error())};
     CHECK(imported.has_value() && roundtrip.has_value());
-    xpp::ani_data_init([](std::string_view) {});
+    xpp::AniClient ani;
+    ani.emit_line = [](std::string_view) {};
+    s.client.ani = &ani;
     auto permanent = xpp::read_animation(s, versioned_anix("permanent { line { x1: 0, y1: 0, x2: 1, y2: 1, color: t } }"), "permanent.anix");
     CHECK(permanent.has_value());
     if (permanent) {

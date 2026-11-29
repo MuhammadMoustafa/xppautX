@@ -29,15 +29,9 @@ struct Model; /* model.h */
    numerics rows (model_options.h). numerics_options.cpp; nothing
    escapes it. */
 
-/* the event: {"ev":"numerics","fields":[...]} with the values now */
-typedef void (*NumericsSettingsEmit)(const char *line, size_t len);
-void numerics_settings_init(NumericsSettingsEmit emit);
-
-/* {"cmd":"data"} with or without "numerics": sent (s's) at once, and
-   then at each update, whatever it holds */
-void numerics_settings_subscribe(const Session &s, int on);
-/* send s's event if the values changed since the one sent last */
-void numerics_settings_update(const Session &s);
+/* the event: {"ev":"numerics","fields":[...]} with s's values now; the front end (ProtocolSession::numerics)
+   sends it to a client that subscribed ({"cmd":"data"} with or without "numerics"), at once and then when it changed */
+std::string numerics_settings_event_line(const Session &s);
 
 /* whether numerics_settings_set would take `text` for field `key`, changing
    nothing: 0, or -1 with the same why */

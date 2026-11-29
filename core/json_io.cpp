@@ -31,12 +31,6 @@
 
 namespace xpp::json {
 
-namespace {
-
-FILE *proto;
-
-} // namespace
-
 /* ---- output ------------------------------------------------------------ */
 
 /* one step of building an event: a failed allocation ends the program */
@@ -96,7 +90,7 @@ void buf_num(std::string &b, double v, int sig)
 
 bool page_active() { return session.hello.page_active(); }
 
-bool out_wanted() { return page_active() || proto; }
+bool out_wanted() { return page_active() || session.io.proto; }
 
 /* one event line to the client: stdout, or the page xppautX serves. Whole
    under a lock: the inbox's busy reply comes from a reader thread while
@@ -109,14 +103,14 @@ void out_line(const char *s, size_t n)
         session.hello.page_emit({s, n});
         return;
     }
-    if (!proto) return; /* --silent: nowhere */
-    fwrite(s, 1, n, proto);
-    fputc('\n', proto);
+    if (!session.io.proto) return; /* --silent: nowhere */
+    fwrite(s, 1, n, session.io.proto);
+    fputc('\n', session.io.proto);
 }
 
 void out_flush(void)
 {
-    if (proto) fflush(proto);
+    if (session.io.proto) fflush(session.io.proto);
 }
 
 /* stdout becomes the protocol's (json_ui_install): output goes to the file
@@ -127,7 +121,7 @@ void open_protocol_stdout(void)
     int fd = dup(1);
     session.hello.set_binary_mode(fd);
     session.hello.set_binary_mode(0);
-    proto = fdopen(fd, "w");
+    session.io.proto = fdopen(fd, "w");
     dup2(2, 1);
 }
 
@@ -186,25 +180,17 @@ void data_emit(const char *line, size_t n) { data_emit(std::string_view(line, n)
    command meant to run after it.
 
    The next line (without newline) from `which`, in a buffer that stays
-   valid until the next call, with its sequence number in line_seq
+   valid until the next call, with its sequence number in session.io.line_seq
    (read_line_seq()); NULL when nothing came within wait_ms (< 0 blocks, 0
    polls). Lines can be long (the pixels of a window in an answer). End of
    input quits. */
 
-namespace {
-
-unsigned long line_seq;
-bool line_refused;
-std::string last_line; /* the line read_line gave last, freed at the next call */
-
-} // namespace
-
 char *read_line(xpp::inbox::From which, int wait_ms)
 {
-    std::string().swap(last_line); /* a pixels answer is megabytes: not kept while waiting */
-    switch (xpp::inbox::next(which, wait_ms, last_line, line_seq, line_refused)) {
+    std::string().swap(session.io.last_line); /* a pixels answer is megabytes: not kept while waiting */
+    switch (xpp::inbox::next(which, wait_ms, session.io.last_line, session.io.line_seq, session.io.line_refused)) {
     case xpp::inbox::Took::line:
-        return last_line.data();
+        return session.io.last_line.data();
     case xpp::inbox::Took::end:
         /* End of input: --silent's error accounting, otherwise 0. */
         quit_session();
@@ -213,9 +199,9 @@ char *read_line(xpp::inbox::From which, int wait_ms)
     }
 }
 
-unsigned long read_line_seq(void) { return line_seq; }
+unsigned long read_line_seq(void) { return session.io.line_seq; }
 
-bool read_line_refused(void) { return line_refused; }
+bool read_line_refused(void) { return session.io.line_refused; }
 
 namespace {
 

@@ -982,7 +982,7 @@ xpp::Session &handle_line(const char *line, unsigned long seq, bool refused, boo
     session.windows.update(*s);
     autox_settings_update(*s);
     autox_script_update(*s);
-    numerics_settings_update(*s);
+    session.numerics.update(*s);
     json_flush();
     /* a cancelled job says where it stopped; a replayed one must have
        stopped where the recorded session did */
@@ -1060,16 +1060,16 @@ void install(bool silent)
             exit(1);
         }
     }
-    plot_data_init(data_emit);
-    phase_data_init(data_emit);
-    marks_data_init(data_emit);
-    ani_data_init(data_emit);
+    session.plot.emit_line = data_emit;
+    session.phase.emit_line = data_emit;
+    session.marks.emit_line = data_emit;
+    session.ani.emit_line = data_emit;
     session.autoxinfo.init(data_emit);
     session.autoxoptions.init(data_emit);
     session.autoxview.init(data_emit);
     session.autoxscript.init(data_emit);
     session.windows.init(data_emit);
-    xpp::numerics_settings_init(data_emit);
+    session.numerics.init(data_emit);
     xpp::inbox::set_hooks(classify, busy);
     xpp::job::set_compute_hook(send_computing);
     XppUi ui = json_ui;

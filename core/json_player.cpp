@@ -79,56 +79,6 @@ constexpr long long WAIT_MAX_MS = 1LL << 30; /* Keep a millisecond wait represen
 /* the recorder's own commands, which a recording may hold (a replay can record its own steps); the rest of recording.* is the player's */
 constexpr std::array RECORDER_COMMANDS = {"recording.start", "recording.stop", "recording.add_note"};
 
-/* a recorded step, read from its line */
-struct PlayStep {
-    std::string line; /* the step's JSON object, as the file has it */
-    int at = 0;       /* its line in the file */
-    std::string note;
-    std::string cmd; /* the step's command, whole */
-    std::vector<std::string> answers;
-    std::vector<size_t> files; /* the sections it read, in order */
-    std::string abort;         /* the recorded interruption's `at` */
-    std::vector<std::string> controls; /* checkpoint commands, in arrival order */
-    std::string key_read, key_read_at; /* the first key the job read itself */
-    bool view = false;
-};
-
-/* what the player does when its time comes */
-enum class Next { none, begin, input };
-
-struct Player {
-    bool open = false;
-    std::string path; /* the .recx, absolute */
-    recx::Recording rec;
-    std::optional<SavedFile> snapshot; /* rec's: the session the replay starts from (W59d) */
-    bool intact = true;
-    std::vector<PlayStep> steps;
-    std::unique_ptr<xpp::TempDir> work;   /* the replay's working folder */
-    std::unique_ptr<xpp::TempDir> copies; /* the served files' copies; both folders are in the recording's folder's .xppautx/tmp (W791) */
-    std::vector<std::string> copy_of;     /* per section: its copy, "" not written */
-    bool loading = false;                 /* its model's load is requested */
-    bool play_after_load = false;
-    bool wait_for_page = false; /* Initial autoplay must be visible after the page subscribes. */
-    int fast_to = 0;  /* the steps below it run with no pace (Play from here) */
-    bool pause_at = false; /* and it pauses there */
-    int next = 0;     /* the next step to run */
-    int running = -1; /* the step running */
-    bool in_command = false; /* handle_line runs the running step's command */
-    bool off_script = false; /* it went where the recording does not: the user answers */
-    size_t answers_used = 0;
-    size_t controls_used = 0;
-    std::vector<bool> files_used; /* of the running step's */
-    std::string pushed; /* the command line pushed, until handle_line takes it */
-    bool playing = false, step_once = false;
-    double speed = 1;
-    Next what = Next::none;
-    Clock::time_point due;
-    Clock::duration left{}; /* a wait's rest, while paused */
-    std::string input;      /* Next::input's line */
-    bool input_last = false; /* it is the step's last input */
-};
-
-Player player;
 
 /* ---- reading a recording ---- */
 
@@ -287,32 +237,32 @@ constexpr double PACE_SLOWDOWN = 1.5;
    running to Play from here */
 Clock::duration pace(double ms)
 {
-    if (session.silent || player.next < player.fast_to) return Clock::duration::zero();
+    if (session.silent || session.player.next < session.player.fast_to) return Clock::duration::zero();
     return std::chrono::duration_cast<Clock::duration>(
-        std::chrono::duration<double, std::milli>(ms * PACE_SLOWDOWN / player.speed));
+        std::chrono::duration<double, std::milli>(ms * PACE_SLOWDOWN / session.player.speed));
 }
 
-bool fast() { return player.next < player.fast_to; }
+bool fast() { return session.player.next < session.player.fast_to; }
 
 } // namespace
 
 xpp::Place player_place(void)
 {
-    if (player.running < 0 || player.running >= static_cast<int>(player.steps.size())) return {};
-    const PlayStep &st = player.steps[static_cast<size_t>(player.running)];
-    return xpp::Place{player.path, st.at, 0, st.line};
+    if (session.player.running < 0 || session.player.running >= static_cast<int>(session.player.steps.size())) return {};
+    const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
+    return xpp::Place{session.player.path, st.at, 0, st.line};
 }
 
 namespace {
 
 /* the timer runs */
-bool timer_on() { return player.open && (player.playing || player.step_once); }
+bool timer_on() { return session.player.open && (session.player.playing || session.player.step_once); }
 
 void schedule(Next what, Clock::duration after)
 {
-    player.what = what;
-    player.due = Clock::now() + after;
-    player.left = after;
+    session.player.what = what;
+    session.player.due = Clock::now() + after;
+    session.player.left = after;
 }
 
 /* {"ev":"press",...}: what the step presses next, before it is sent (a
@@ -320,7 +270,7 @@ void schedule(Next what, Clock::duration after)
 void send_press(const char *what, size_t index, Clock::duration ms)
 {
     std::string b;
-    buf_format(b, "{},\"step\":{:d},\"what\":\"{}\",\"index\":{:d},\"ms\":{:d}}}", xpp::events::open(xpp::events::RECORDING_PRESS), player.running, what,
+    buf_format(b, "{},\"step\":{:d},\"what\":\"{}\",\"index\":{:d},\"ms\":{:d}}}", xpp::events::open(xpp::events::RECORDING_PRESS), session.player.running, what,
                index, std::chrono::duration_cast<std::chrono::milliseconds>(ms).count());
     send_buf(b);
 }
@@ -330,19 +280,19 @@ void send_press(const char *what, size_t index, Clock::duration ms)
 /* the step stops playing: an error, and the player pauses */
 void diverged(const std::string &why)
 {
-    j_command_error("play", xpp::format("Step {} of the recording {}; the player stopped", player.running + 1, why));
-    player.playing = false;
-    player.step_once = false;
-    player.fast_to = 0;
-    player.what = Next::none;
-    player.off_script = true;
+    j_command_error("play", xpp::format("Step {} of the recording {}; the player stopped", session.player.running + 1, why));
+    session.player.playing = false;
+    session.player.step_once = false;
+    session.player.fast_to = 0;
+    session.player.what = Next::none;
+    session.player.off_script = true;
     if (session.silent) quit_session();
 }
 
 /* the running step's input `line` goes next, after its press */
 bool last_input(const PlayStep &st)
 {
-    for (size_t i=player.answers_used; i<st.answers.size(); ++i)
+    for (size_t i=session.player.answers_used; i<st.answers.size(); ++i)
         if (!js_find(st.answers[i].c_str(), "save_replace")) return false;
     return true; /* save decisions are consumed by the owner, not another input */
 }
@@ -351,20 +301,20 @@ bool last_input(const PlayStep &st)
 
 bool player_finished(void)
 {
-    if (!player.open || player.next >= static_cast<int>(player.steps.size())) return true;
-    if (player.running != static_cast<int>(player.steps.size()) - 1 || !player.in_command) return false;
-    const PlayStep &st = player.steps.back();
-    return last_input(st) && player.answers_used == st.answers.size()
-        && player.controls_used == st.controls.size() && !xpp::job::stop_armed();
+    if (!session.player.open || session.player.next >= static_cast<int>(session.player.steps.size())) return true;
+    if (session.player.running != static_cast<int>(session.player.steps.size()) - 1 || !session.player.in_command) return false;
+    const PlayStep &st = session.player.steps.back();
+    return last_input(st) && session.player.answers_used == st.answers.size()
+        && session.player.controls_used == st.controls.size() && !xpp::job::stop_armed();
 }
 
 namespace {
 
 void input_after(std::string line, const char *what, size_t index, double ms)
 {
-    PlayStep &st = player.steps[static_cast<size_t>(player.running)];
-    player.input = std::move(line);
-    player.input_last = last_input(st);
+    PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
+    session.player.input = std::move(line);
+    session.player.input_last = last_input(st);
     const Clock::duration d = pace(st.view ? ms / VIEW_PACE_DIVISOR : ms);
     send_press(what, index, d);
     schedule(Next::input, d);
@@ -375,10 +325,10 @@ double reading_ms(const PlayStep &st) { return std::min(NOTE_MAX_MS, NOTE_CHARAC
 
 void begin_step()
 {
-    PlayStep &st = player.steps[static_cast<size_t>(player.next)];
-    player.running = player.next;
-    player.answers_used = 0;
-    player.files_used.assign(st.files.size(), false);
+    PlayStep &st = session.player.steps[static_cast<size_t>(session.player.next)];
+    session.player.running = session.player.next;
+    session.player.answers_used = 0;
+    session.player.files_used.assign(st.files.size(), false);
     input_after(std::string(st.cmd), "cmd", 0, COMMAND_MS + reading_ms(st));
 }
 
@@ -391,11 +341,11 @@ void arm_step(const PlayStep &st)
 
 void push_input()
 {
-    player.what = Next::none;
-    const PlayStep &st = player.steps[static_cast<size_t>(player.running)];
-    if (player.input_last) arm_step(st);
-    if (!player.in_command) player.pushed = player.input; /* the step's command, for player_begin */
-    xpp::inbox::push_own(player.input);
+    session.player.what = Next::none;
+    const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
+    if (session.player.input_last) arm_step(st);
+    if (!session.player.in_command) session.player.pushed = session.player.input; /* the step's command, for player_begin */
+    xpp::inbox::push_own(session.player.input);
 }
 
 /* the recording's answer to an ask of kind, as the answer line a client sends */
@@ -411,12 +361,12 @@ std::string answer_line(const std::string &kind, const std::string &value)
 /* a served file's copy, written once */
 bool copy_of(size_t section, std::string &copy)
 {
-    std::string &c = player.copy_of[section];
+    std::string &c = session.player.copy_of[section];
     if (c.empty()) {
-        if (!player.copies || player.copies->path().empty()) return false; /* made with the working folder, before reads are served */
-        const std::string path = player.copies->file(std::to_string(section));
+        if (!session.player.copies || session.player.copies->path().empty()) return false; /* made with the working folder, before reads are served */
+        const std::string path = session.player.copies->file(std::to_string(section));
         xpp::Writer w = xpp::Writer::binary(path.c_str());
-        if (!w || !w.write(player.rec.files[section].bytes) || !w.commit()) return false;
+        if (!w || !w.write(session.player.rec.files[section].bytes) || !w.commit()) return false;
         c = path;
     }
     copy = c;
@@ -427,7 +377,7 @@ bool copy_of(size_t section, std::string &copy)
    another folder, the same file name */
 bool names(size_t section, std::string_view path)
 {
-    const std::string &name = player.rec.files[section].name;
+    const std::string &name = session.player.rec.files[section].name;
     return name == path || xpp::files::split_path(name).second == xpp::files::split_path(path).second;
 }
 
@@ -454,7 +404,7 @@ bool output_write(std::string_view path, bool opening, int kind)
 /* the write guard of an interactive replay (W786): a step's own writes stay in its scratch folder; the user's commands and dialogs, while no step runs, write as they do outside a replay */
 bool interactive_write(std::string_view path, bool, int)
 {
-    if (player.running < 0) return true;
+    if (session.player.running < 0) return true;
     return xpp::files::is_scratch(xpp::files::split_path(xpp::files::absolute(path)).first, true);
 }
 
@@ -464,23 +414,23 @@ bool interactive_write(std::string_view path, bool, int)
 bool serve(const std::string &path, std::string *copy)
 {
     std::optional<size_t> section;
-    if (player.loading) {
-        for (size_t i = 0; i < player.rec.files.size() && !section; i++)
+    if (session.player.loading) {
+        for (size_t i = 0; i < session.player.rec.files.size() && !section; i++)
             if (names(i, path)) section = i;
-    } else if (player.running >= 0) {
-        const PlayStep &st = player.steps[static_cast<size_t>(player.running)];
+    } else if (session.player.running >= 0) {
+        const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
         for (size_t i = 0; i < st.files.size() && !section; i++)
-            if (!player.files_used[i] && names(st.files[i], path)) {
+            if (!session.player.files_used[i] && names(st.files[i], path)) {
                 section = st.files[i];
-                if (copy) player.files_used[i] = true;
+                if (copy) session.player.files_used[i] = true;
             }
         for (size_t i = st.files.size(); i-- > 0 && !section;)
             if (names(st.files[i], path)) section = st.files[i];
     }
     if (!section) {
-        if (copy && !player.loading)
+        if (copy && !session.player.loading)
             j_command_error("play", xpp::format("The recording holds no copy of {} for step {}: it is not there", path,
-                                  player.running + 1).c_str());
+                                  session.player.running + 1).c_str());
         return false;
     }
     if (!copy) return true;
@@ -496,20 +446,20 @@ bool serve(const std::string &path, std::string *copy)
 std::optional<xpp::Error> make_folders(const std::string &recording)
 {
     const std::string folder = xpp::files::split_path(xpp::files::absolute(recording)).first;
-    player.work = std::make_unique<xpp::TempDir>(folder);
-    player.copies = std::make_unique<xpp::TempDir>(folder);
-    if (player.work->failure()) return player.work->failure();
-    return player.copies->failure();
+    session.player.work = std::make_unique<xpp::TempDir>(folder);
+    session.player.copies = std::make_unique<xpp::TempDir>(folder);
+    if (session.player.work->failure()) return session.player.work->failure();
+    return session.player.copies->failure();
 }
 
 /* the player ends: its model stays, in its folder */
 void close_player()
 {
-    if (!player.open && !player.loading) return;
+    if (!session.player.open && !session.player.loading) return;
     xpp::files::serve_reads(nullptr);
-    std::unique_ptr<xpp::TempDir> work = std::move(player.work); /* the folder the model runs in */
-    player = Player{};
-    player.work = std::move(work);
+    std::unique_ptr<xpp::TempDir> work = std::move(session.player.work); /* the folder the model runs in */
+    session.player = Player{};
+    session.player.work = std::move(work);
 }
 
 /* the folder a Play's file dialogs start in (W786): the recorded model's own folder when the recording keeps an absolute path to the
@@ -517,8 +467,8 @@ void close_player()
    scratch folder. A recording keeps the model as it names itself (Model::this_file), so a bare name has no folder of its own. */
 std::string dialog_home(const xpp::Session &before)
 {
-    const std::string recorded = xpp::files::split_path(player.rec.model).first;
-    if (xpp::files::is_absolute(player.rec.model) && !xpp::files::is_scratch(recorded, true) && before.model().fs->is_dir(recorded))
+    const std::string recorded = xpp::files::split_path(session.player.rec.model).first;
+    if (xpp::files::is_absolute(session.player.rec.model) && !xpp::files::is_scratch(recorded, true) && before.model().fs->is_dir(recorded))
         return recorded;
     return xpp::model_folder(before.model());
 }
@@ -529,20 +479,20 @@ std::string dialog_home(const xpp::Session &before)
    pace to step `from`, then playing when `play` */
 void load(xpp::Session &s, int from, bool play)
 {
-    std::unique_ptr<xpp::TempDir> before = std::move(player.work);
-    if (const std::optional<xpp::Error> why = make_folders(player.path)) {
+    std::unique_ptr<xpp::TempDir> before = std::move(session.player.work);
+    if (const std::optional<xpp::Error> why = make_folders(session.player.path)) {
         j_command_error("play", "Cannot make a folder to play the recording in: " + why->what);
-        player.work = std::move(before);
+        session.player.work = std::move(before);
         return;
     }
-    s.model_request = std::make_unique<xpp::ModelRequest>(xpp::saved_request(s, player.work->path(), *player.snapshot));
+    s.model_request = std::make_unique<xpp::ModelRequest>(xpp::saved_request(s, session.player.work->path(), *session.player.snapshot));
     s.model_request->home = dialog_home(s);
-    player.loading = true;
-    player.fast_to = from;
-    player.play_after_load = play || from > 0;
-    player.pause_at = !play;
-    player.what = Next::none;
-    player.running = -1;
+    session.player.loading = true;
+    session.player.fast_to = from;
+    session.player.play_after_load = play || from > 0;
+    session.player.pause_at = !play;
+    session.player.what = Next::none;
+    session.player.running = -1;
     xpp::files::serve_reads(serve, session.silent ? output_write : interactive_write); /* embedded reads; guarded outputs */
 }
 
@@ -552,15 +502,15 @@ void send_player()
     std::string b;
     b += xpp::events::open(xpp::events::RECORDING_PLAYER);
     BUF_LIT(b, ",\"file\":");
-    buf_str(b, player.path);
+    buf_str(b, session.player.path);
     BUF_LIT(b, ",\"model\":");
-    buf_str(b, player.rec.model);
-    buf_format(b, ",\"intact\":{},\"steps\":[", player.intact ? "true" : "false");
-    for (size_t i = 0; i < player.steps.size(); i++) {
-        const std::string &line = player.steps[i].line;
+    buf_str(b, session.player.rec.model);
+    buf_format(b, ",\"intact\":{},\"steps\":[", session.player.intact ? "true" : "false");
+    for (size_t i = 0; i < session.player.steps.size(); i++) {
+        const std::string &line = session.player.steps[i].line;
         if (i) BUF_LIT(b, ",");
         BUF_LIT(b, "{\"note\":");
-        buf_str(b, player.steps[i].note);
+        buf_str(b, session.player.steps[i].note);
         const std::string_view rest = std::string_view(line).substr(line.find('{') + 1);
         if (skip_ws(rest.data())[0] != '}') BUF_LIT(b, ",");
         buf_add(b, rest.data(), rest.size());
@@ -570,10 +520,10 @@ void send_player()
 }
 
 /* the recording at path opened in the player (an empty path asks for the file); nothing opened and no error when a question is
-   cancelled (player.open and player.loading say whether it is) */
+   cancelled (session.player.open and session.player.loading say whether it is) */
 xpp::Result<> open_recording(xpp::Session &s, std::string_view path, bool ask = true, bool play = true)
 {
-    if (player.running >= 0) return xpp::fail("recording", "Not while a recording plays a step", xpp::command_place());
+    if (session.player.running >= 0) return xpp::fail("recording", "Not while a recording plays a step", xpp::command_place());
     std::string file(path);
     if (file.empty()) {
         if (!file_selector("Play recording", file, "*" + std::string(recx::extension)) || file.empty()) return {};
@@ -586,13 +536,13 @@ xpp::Result<> open_recording(xpp::Session &s, std::string_view path, bool ask = 
     if (!snapshot) return {};
     if (ask && !session.hello.model_may_leave(s, file)) return {};
     close_player();
-    player.path = where;
-    player.snapshot = std::move(snapshot);
-    player.rec = std::move(got->rec);
-    player.intact = got->intact;
-    player.steps = std::move(steps);
-    player.copy_of.assign(player.rec.files.size(), std::string());
-    player.wait_for_page = play && page_active();
+    session.player.path = where;
+    session.player.snapshot = std::move(snapshot);
+    session.player.rec = std::move(got->rec);
+    session.player.intact = got->intact;
+    session.player.steps = std::move(steps);
+    session.player.copy_of.assign(session.player.rec.files.size(), std::string());
+    session.player.wait_for_page = play && page_active();
     load(s, 0, play || session.silent);
     return {};
 }
@@ -600,15 +550,15 @@ xpp::Result<> open_recording(xpp::Session &s, std::string_view path, bool ask = 
 /* Pause: at any moment, even during a step */
 void pause_player()
 {
-    player.wait_for_page = false;
-    if (player.what != Next::none) player.left = std::max(Clock::duration::zero(), player.due - Clock::now());
-    player.playing = false;
-    player.step_once = false;
+    session.player.wait_for_page = false;
+    if (session.player.what != Next::none) session.player.left = std::max(Clock::duration::zero(), session.player.due - Clock::now());
+    session.player.playing = false;
+    session.player.step_once = false;
 }
 
 xpp::Result<> need_player()
 {
-    if (!player.open) return xpp::fail("recording", "No recording is open in the player", xpp::command_place());
+    if (!session.player.open) return xpp::fail("recording", "No recording is open in the player", xpp::command_place());
     return {};
 }
 
@@ -616,7 +566,7 @@ xpp::Result<> need_player()
 xpp::Result<> need_idle_player()
 {
     if (const xpp::Result<> open = need_player(); !open) return open;
-    if (player.running >= 0) return xpp::fail("recording", "Not while a step plays", xpp::command_place());
+    if (session.player.running >= 0) return xpp::fail("recording", "Not while a step plays", xpp::command_place());
     return {};
 }
 
@@ -625,10 +575,10 @@ xpp::Result<> need_idle_player()
 xpp::Result<std::string> recording_open(xpp::Session &s, const std::string &file, bool play)
 {
     if (const xpp::Result<> opened = open_recording(s, file, true, play); !opened) return std::unexpected(opened.error());
-    if (!player.loading && !player.open) return xpp::fail("recording.open", "The recording was not opened: the question was declined", xpp::command_place());
+    if (!session.player.loading && !session.player.open) return xpp::fail("recording.open", "The recording was not opened: the question was declined", xpp::command_place());
     std::string out = "{\"file\":";
-    buf_str(out, player.path);
-    return out + xpp::format(",\"total_steps\":{}}}", player.steps.size());
+    buf_str(out, session.player.path);
+    return out + xpp::format(",\"total_steps\":{}}}", session.player.steps.size());
 }
 
 xpp::Result<std::string> recording_control(const std::string &op, std::optional<double> speed)
@@ -639,25 +589,25 @@ xpp::Result<std::string> recording_control(const std::string &op, std::optional<
         return std::string("{\"paused\":true}");
     }
     if (op == "speed") {
-        player.speed = *speed;
-        return xpp::format("{{\"speed\":{}}}", xpp::number(player.speed));
+        session.player.speed = *speed;
+        return xpp::format("{{\"speed\":{}}}", xpp::number(session.player.speed));
     }
-    player.wait_for_page = false;
+    session.player.wait_for_page = false;
     const bool paused = !timer_on();
-    if (op == "play") player.playing = true;
-    else player.step_once = true;
-    if (player.what != Next::none) {
-        if (paused) player.due = Clock::now() + player.left;
-    } else if (player.running < 0 && player.next < static_cast<int>(player.steps.size())) {
+    if (op == "play") session.player.playing = true;
+    else session.player.step_once = true;
+    if (session.player.what != Next::none) {
+        if (paused) session.player.due = Clock::now() + session.player.left;
+    } else if (session.player.running < 0 && session.player.next < static_cast<int>(session.player.steps.size())) {
         schedule(Next::begin, Clock::duration::zero());
     }
-    return op == "play" ? std::string("{\"playing\":true}") : xpp::format("{{\"step_index\":{}}}", player.next);
+    return op == "play" ? std::string("{\"playing\":true}") : xpp::format("{{\"step_index\":{}}}", session.player.next);
 }
 
 xpp::Result<std::string> recording_seek(xpp::Session &s, long long step, std::optional<bool> play)
 {
     if (const xpp::Result<> idle = need_idle_player(); !idle) return std::unexpected(idle.error());
-    const int n = static_cast<int>(player.steps.size());
+    const int n = static_cast<int>(session.player.steps.size());
     const int from = static_cast<int>(std::min<long long>(step, n));
     load(s, from, play.value_or(from > 0));
     return xpp::format("{{\"step\":{}}}", from);
@@ -666,10 +616,10 @@ xpp::Result<std::string> recording_seek(xpp::Session &s, long long step, std::op
 xpp::Result<std::string> recording_set_step_note(xpp::Session &s, long long step, const std::string &text)
 {
     if (const xpp::Result<> open = need_player(); !open) return std::unexpected(open.error());
-    if (step >= static_cast<long long>(player.steps.size()))
-        return xpp::fail("recording.set_step_note", xpp::format("The recording has no step {}: it has {}", step, player.steps.size()), xpp::command_place());
+    if (step >= static_cast<long long>(session.player.steps.size()))
+        return xpp::fail("recording.set_step_note", xpp::format("The recording has no step {}: it has {}", step, session.player.steps.size()), xpp::command_place());
     const size_t i = static_cast<size_t>(step);
-    auto candidate = player.rec;
+    auto candidate = session.player.rec;
     candidate.steps[i].note = text;
     /* the file as it was, but for the note: its fingerprint is kept, a mismatch included (recx.h) */
     const xpp::Result<std::string> file = recx::text(candidate);
@@ -677,7 +627,7 @@ xpp::Result<std::string> recording_set_step_note(xpp::Session &s, long long step
         return std::unexpected(file.error());
     }
     xpp::Result<> opened;
-    const std::unique_ptr<xpp::Sink> w = xpp::open_sink_asking(*s.model().fs, player.path, false, &opened);
+    const std::unique_ptr<xpp::Sink> w = xpp::open_sink_asking(*s.model().fs, session.player.path, false, &opened);
     if (!opened) {
         return std::unexpected(opened.error());
     }
@@ -691,9 +641,9 @@ xpp::Result<std::string> recording_set_step_note(xpp::Session &s, long long step
     if (const xpp::Result<> saved = xpp::commit_save(*w); !saved) {
         return std::unexpected(saved.error());
     }
-    player.rec = std::move(candidate);
-    player.steps[i].note = text;
-    bottom_msg(0, xpp::format("Saved the note of step {} in {}", step + 1, xpp::files::split_path(player.path).second));
+    session.player.rec = std::move(candidate);
+    session.player.steps[i].note = text;
+    bottom_msg(0, xpp::format("Saved the note of step {} in {}", step + 1, xpp::files::split_path(session.player.path).second));
     send_player();
     return xpp::format("{{\"step\":{}}}", step);
 }
@@ -707,18 +657,18 @@ xpp::Result<std::string> recording_close()
 
 void player_data(void)
 {
-    if (!player.open) return;
+    if (!session.player.open) return;
     send_player();
-    if (player.wait_for_page) {
-        player.wait_for_page = false;
-        player.playing = true;
-        if (!player.steps.empty()) schedule(Next::begin, Clock::duration::zero());
+    if (session.player.wait_for_page) {
+        session.player.wait_for_page = false;
+        session.player.playing = true;
+        if (!session.player.steps.empty()) schedule(Next::begin, Clock::duration::zero());
     }
 }
 
 void player_hold(void)
 {
-    if (player.open && !session.silent) pause_player();
+    if (session.player.open && !session.silent) pause_player();
 }
 
 void j_play_recording(xpp::Session &s, std::string_view path)
@@ -750,12 +700,12 @@ std::optional<RecordingLaunch> json_ui_recording_launch(const std::string &path)
     }
     /* The first load also crosses the recording's trust boundary: model
        options such as logfile follow the same output policy as steps. */
-    json::player.rec = std::move(got->rec);
-    json::player.copy_of.assign(json::player.rec.files.size(), std::string());
-    json::player.loading = true;
+    json::session.player.rec = std::move(got->rec);
+    json::session.player.copy_of.assign(json::session.player.rec.files.size(), std::string());
+    json::session.player.loading = true;
     xpp::files::serve_reads(json::serve, json::session.silent ? json::output_write : json::interactive_write);
     return RecordingLaunch{std::move(snapshot->model), snapshot->manifest.model_name,
-                          json::session.silent ? json::session.output_folder : json::player.work->path()};
+                          json::session.silent ? json::session.output_folder : json::session.player.work->path()};
 }
 
 void json_ui_play_launched(xpp::Session &s, const std::string &path)
@@ -771,16 +721,16 @@ namespace xpp::json {
 
 int player_wait_ms(void)
 {
-    if (!timer_on() || player.what == Next::none) return -1;
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(player.due - Clock::now()).count();
+    if (!timer_on() || session.player.what == Next::none) return -1;
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(session.player.due - Clock::now()).count();
     return ms < 0 ? 0 : static_cast<int>(std::min<long long>(ms, WAIT_MAX_MS));
 }
 
 void player_fire(void)
 {
-    if (!timer_on() || player.what == Next::none || Clock::now() < player.due) return;
+    if (!timer_on() || session.player.what == Next::none || Clock::now() < session.player.due) return;
     try {
-        if (player.what == Next::begin) begin_step();
+        if (session.player.what == Next::begin) begin_step();
         else push_input();
     } catch (const std::bad_alloc &) {
         xpp::out_of_memory("playing a recording");
@@ -789,21 +739,21 @@ void player_fire(void)
 
 bool player_begin(const char *line)
 {
-    if (player.running < 0 || player.in_command || player.pushed != line) return player.in_command;
-    player.in_command = true;
-    player.controls_used = 0;
-    player.off_script = false;
-    player.pushed.clear();
+    if (session.player.running < 0 || session.player.in_command || session.player.pushed != line) return session.player.in_command;
+    session.player.in_command = true;
+    session.player.controls_used = 0;
+    session.player.off_script = false;
+    session.player.pushed.clear();
     xpp::files::serve_reads(serve, session.silent ? output_write : nullptr); /* embedded reads; guarded outputs */
     return true;
 }
 
 int player_controls(xpp::Session &s)
 {
-    if (!player.in_command || player.off_script) return KEY_NONE;
-    const PlayStep &st = player.steps[static_cast<size_t>(player.running)];
-    while (player.controls_used < st.controls.size()) {
-        const char *line = st.controls[player.controls_used].c_str();
+    if (!session.player.in_command || session.player.off_script) return KEY_NONE;
+    const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
+    while (session.player.controls_used < st.controls.size()) {
+        const char *line = st.controls[session.player.controls_used].c_str();
         const char *at = js_find(line, "at");
         const xpp::job::Progress p = xpp::job::progress();
         std::string what;
@@ -816,7 +766,7 @@ int player_controls(xpp::Session &s)
                 && p.branch == get_int(at, "branch", 0) && p.point >= get_int(at, "point", 0))
             || (what == "other" && p.what == xpp::job::Reported::nothing);
         if (!reached) break;
-        ++player.controls_used;
+        ++session.player.controls_used;
         const int key = control_line(s, js_find(line, "cmd"));
         if (key != KEY_NONE) return key;
     }
@@ -825,10 +775,10 @@ int player_controls(xpp::Session &s)
 
 int player_save_replace(int decision)
 {
-    if (decision != SAVE_ASK || !player.in_command || player.off_script) return decision;
-    const PlayStep &st = player.steps[static_cast<size_t>(player.running)];
-    if (player.answers_used == st.answers.size()) return decision;
-    const char *value=js_find(st.answers[player.answers_used].c_str(), "save_replace");
+    if (decision != SAVE_ASK || !session.player.in_command || session.player.off_script) return decision;
+    const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
+    if (session.player.answers_used == st.answers.size()) return decision;
+    const char *value=js_find(st.answers[session.player.answers_used].c_str(), "save_replace");
     if (!value) return decision;
     double saved;
     if (!js_number(value, &saved) || (saved != static_cast<double>(SAVE_REPLACE) &&
@@ -837,24 +787,24 @@ int player_save_replace(int decision)
         return SAVE_DECLINE;
     }
     if (session.silent) xpp::report_automatic("the recording's save question", static_cast<int>(saved) == SAVE_REPLACE ? "replace" : "decline");
-    ++player.answers_used;
-    player.input_last=last_input(st);
+    ++session.player.answers_used;
+    session.player.input_last=last_input(st);
     return static_cast<int>(saved);
 }
 
-bool player_step_running() { return player.running >= 0; }
-bool player_open() { return player.open || player.loading; }
+bool player_step_running() { return session.player.running >= 0; }
+bool player_open() { return session.player.open || session.player.loading; }
 
 void player_asked(const char *kind)
 {
-    if (!player.in_command || player.off_script) return;
+    if (!session.player.in_command || session.player.off_script) return;
     try {
-        const PlayStep &st = player.steps[static_cast<size_t>(player.running)];
+        const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
         const std::string k = kind;
-        if (player.answers_used == st.answers.size()) return diverged(xpp::format("asks a {} it holds no answer for", k));
-        if (js_find(st.answers[player.answers_used].c_str(), "save_replace"))
+        if (session.player.answers_used == st.answers.size()) return diverged(xpp::format("asks a {} it holds no answer for", k));
+        if (js_find(st.answers[session.player.answers_used].c_str(), "save_replace"))
             return diverged(xpp::format("asks a {} before its recorded save decision", k));
-        const size_t i = player.answers_used++;
+        const size_t i = session.player.answers_used++;
         if (session.silent) xpp::report_automatic(xpp::format("the recording's {}", k), st.answers[i]);
         input_after(answer_line(k, st.answers[i]), "answer", i,
                     std::min(ANSWER_MAX_MS, ANSWER_BASE_MS + ANSWER_CHARACTER_MS * static_cast<double>(st.answers[i].size())));
@@ -865,72 +815,72 @@ void player_asked(const char *kind)
 
 void player_stop_missed(void)
 {
-    if (!player.in_command || player.off_script) return;
-    const PlayStep &st = player.steps[static_cast<size_t>(player.running)];
+    if (!session.player.in_command || session.player.off_script) return;
+    const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
     diverged(xpp::format("never got to its recorded interruption at {}",
                          st.key_read.empty() ? st.abort : st.key_read_at));
 }
 
 void player_step_end(void)
 {
-    if (!player.in_command) return;
-    player.in_command = false;
+    if (!session.player.in_command) return;
+    session.player.in_command = false;
     xpp::files::serve_reads(nullptr);
-    const PlayStep &st = player.steps[static_cast<size_t>(player.running)];
-    if (player.off_script) {
-    } else if (player.what == Next::input) {
+    const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
+    if (session.player.off_script) {
+    } else if (session.player.what == Next::input) {
         diverged("ended before its next answer was given"); /* the user answered for it */
-    } else if (player.controls_used < st.controls.size()) {
+    } else if (session.player.controls_used < st.controls.size()) {
         diverged("ended before its recorded checkpoint commands");
-    } else if (player.answers_used < st.answers.size()) {
+    } else if (session.player.answers_used < st.answers.size()) {
         diverged("ended with recorded answers it never asked for");
     }
-    player.off_script = false;
+    session.player.off_script = false;
     const double ms = st.view ? VIEW_STEP_MS : STEP_MS;
-    player.running = -1;
-    player.next++;
-    player.step_once = false;
-    if (player.next == player.fast_to && player.pause_at) player.playing = false;
-    if (player.next >= static_cast<int>(player.steps.size())) {
-        player.playing = false;
-        player.what = Next::none;
+    session.player.running = -1;
+    session.player.next++;
+    session.player.step_once = false;
+    if (session.player.next == session.player.fast_to && session.player.pause_at) session.player.playing = false;
+    if (session.player.next >= static_cast<int>(session.player.steps.size())) {
+        session.player.playing = false;
+        session.player.what = Next::none;
         bottom_msg(0, "End of the recording");
         if (session.silent) xpp::inbox::close();
-    } else if (player.what == Next::none && timer_on()) {
+    } else if (session.player.what == Next::none && timer_on()) {
         schedule(Next::begin, pace(ms));
     }
 }
 
 void player_model_switched(bool loaded)
 {
-    if (player.loading) {
-        player.loading = false;
+    if (session.player.loading) {
+        session.player.loading = false;
         xpp::files::serve_reads(nullptr);
         if (!loaded) {
             close_player();
             if (session.silent) xpp::inbox::close();
             return;
         }
-        player.open = true;
-        player.next = 0;
-        player.playing = player.play_after_load && !player.wait_for_page;
+        session.player.open = true;
+        session.player.next = 0;
+        session.player.playing = session.player.play_after_load && !session.player.wait_for_page;
         send_player();
-        if (session.silent && player.steps.empty()) xpp::inbox::close();
-        if (timer_on() && !player.steps.empty()) schedule(Next::begin, Clock::duration::zero());
+        if (session.silent && session.player.steps.empty()) xpp::inbox::close();
+        if (timer_on() && !session.player.steps.empty()) schedule(Next::begin, Clock::duration::zero());
         return;
     }
     /* a step that opens or reloads a model is the recording's; any other
        model opened ends the player */
-    if (loaded && player.open && !player.in_command) close_player();
+    if (loaded && session.player.open && !session.player.in_command) close_player();
 }
 
 void buf_player(std::string &b)
 {
-    if (!player.open) return;
-    buf_format(b, ",\"player\":{{\"step\":{:d},\"running\":{:d},\"playing\":{},\"speed\":", player.next, player.running,
-               player.playing ? "true" : "false");
-    buf_num(b, player.speed, 6);
-    buf_format(b, ",\"fast\":{},\"intact\":{}}}", fast() ? "true" : "false", player.intact ? "true" : "false");
+    if (!session.player.open) return;
+    buf_format(b, ",\"player\":{{\"step\":{:d},\"running\":{:d},\"playing\":{},\"speed\":", session.player.next, session.player.running,
+               session.player.playing ? "true" : "false");
+    buf_num(b, session.player.speed, 6);
+    buf_format(b, ",\"fast\":{},\"intact\":{}}}", fast() ? "true" : "false", session.player.intact ? "true" : "false");
 }
 
 } // namespace xpp::json

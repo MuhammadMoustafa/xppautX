@@ -98,6 +98,7 @@ xpp::Result<xpp::Session *> switch_model(xpp::Session &before, const xpp::ModelR
     if (!loaded) return loaded; /* the model before goes on */
     /* before is gone: the new model's session from here on */
     xpp::Session &s = **loaded;
+    session.attach_client(s);
     s.file_dialogs.home = req.home.empty() ? xpp::files::working_dir() : req.home;
     for (const auto &[name,kind] : shown) send_window(xpp::events::WINDOW_DESTROYED, name, 0, 0,"",kind);
     /* what the data modules and this front end recorded of the model before */
@@ -108,7 +109,7 @@ xpp::Result<xpp::Session *> switch_model(xpp::Session &before, const xpp::ModelR
     ani_data_forget(s);
     autox_data_forget(xpp::autox_parts(s));
     diag_forget();
-    plot_data_changed();
+    plot_data_changed(session.plot);
     state_forget();
     renew_autox_dir(*s.model().fs, xpp::autox_parts(s));
     start_model(s, req.keep_values ? &kept : nullptr);
@@ -121,5 +122,9 @@ xpp::Result<xpp::Session *> switch_model(xpp::Session &before, const xpp::ModelR
 } // namespace xpp::json
 
 namespace xpp {
-void json_ui_start_model(Session &s) { json::start_model(s, nullptr); }
+void json_ui_start_model(Session &s)
+{
+    json::session.attach_client(s);
+    json::start_model(s, nullptr);
+}
 } // namespace xpp

@@ -4,7 +4,7 @@
    Each plot window keeps a record of what the core drew in it since it was
    last blanked, reported by the code that draws (nullcline.c, and
    integrate.c for Flow's trajectories): the Session's (phase_data.h
-   PhaseShown). The client's, kept here, is the fingerprint of what it got
+   PhaseShown). The client's (PhaseClient, which the front end keeps), is the fingerprint of what it got
    last. At the end of a command a window whose record was
    touched since then (its generation, which every change bumps) and whose
    fingerprint differs gets its event: drawing the same thing again sends
@@ -78,16 +78,6 @@ std::uint64_t fingerprint(const PhaseShown::Field &d)
     return f.result();
 }
 
-/* what the client got of one record of a window: the generation of the
-   record it looked at last (looked: one of this Session's), and the
-   fingerprint of the record it got (valid: it got one) */
-struct Got {
-    unsigned long seen = 0;
-    bool looked = false;
-    bool valid = false;
-    std::uint64_t sent = 0;
-};
-
 /* whether the client needs the record now (of that generation): none got
    yet, or another one */
 template <class Record>
@@ -103,17 +93,6 @@ bool due(Got &g, const Record &now, unsigned long generation)
     return true;
 }
 
-/* The protocol client's: the events it subscribed to and what it got of
-   each window's records. It outlives a load, as the client does. */
-struct ClientWindow {
-    Got nc, df;
-};
-struct PhaseClient {
-    PhaseDataEmit emit_line = nullptr;
-    bool nullclines_on = false, dfield_on = false, values_f32 = false;
-    std::vector<ClientWindow> windows;
-};
-PhaseClient client;
 
 /* a change of a window's record (its nullclines or direction field): its
    generation moves */
@@ -128,7 +107,7 @@ Record &change(Record &record, unsigned long &generation)
 PhaseShown::Window *current(Session &s)
 {
     const int pop = s.plot_windows->active;
-    if (!client.emit_line || pop < 0 || pop >= static_cast<int>(s.plot_windows->graph.size())) return nullptr;
+    if (!s.client.phase || !s.client.phase->emit_line || pop < 0 || pop >= static_cast<int>(s.plot_windows->graph.size())) return nullptr;
     return &s.phase_shown->windows[pop];
 }
 
@@ -193,12 +172,12 @@ void add_name(std::string &o, const xpp::Model &m, int col)
     o += '"';
 }
 
-void add_values(std::string &o, const std::vector<float> &v)
+void add_values(std::string &o, const std::vector<float> &v, bool f32)
 {
-    xpp_series_append(o, v.data(), static_cast<int>(v.size()), client.values_f32);
+    xpp_series_append(o, v.data(), static_cast<int>(v.size()), f32);
 }
 
-void begin_event(std::string &o, std::string_view ev, const GRAPH &g)
+void begin_event(std::string &o, const PhaseClient &client, std::string_view ev, const GRAPH &g)
 {
     o = xpp::events::open(ev);
     o += ",\"win\":";
@@ -206,10 +185,10 @@ void begin_event(std::string &o, std::string_view ev, const GRAPH &g)
     if (client.values_f32) o += ",\"enc\":\"f32\"";
 }
 
-void send_nullclines(const xpp::Session &s, int pop, const PhaseShown::Nullclines &nc)
+void send_nullclines(const xpp::Session &s, PhaseClient &client, int pop, const PhaseShown::Nullclines &nc)
 {
     std::string o;
-    begin_event(o, xpp::events::NULLCLINE_CURVES, s.plot_windows->graph[pop]);
+    begin_event(o, client, xpp::events::NULLCLINE_CURVES, s.plot_windows->graph[pop]);
     o += ",\"xname\":";
     add_name(o, s.model(), nc.ix);
     o += ",\"yname\":";
@@ -219,25 +198,25 @@ void send_nullclines(const xpp::Session &s, int pop, const PhaseShown::Nullcline
     o += ",\"ycolor\":";
     o += xpp::quoted_color(nc.ycolor);
     o += ",\"x\":";
-    add_values(o, nc.now.x);
+    add_values(o, nc.now.x, client.values_f32);
     o += ",\"y\":";
-    add_values(o, nc.now.y);
+    add_values(o, nc.now.y, client.values_f32);
     o += ",\"frozen\":[";
     for (std::size_t k = 0; k < nc.frozen.size(); k++) {
         o += k ? ",{\"x\":" : "{\"x\":";
-        add_values(o, nc.frozen[k].x);
+        add_values(o, nc.frozen[k].x, client.values_f32);
         o += ",\"y\":";
-        add_values(o, nc.frozen[k].y);
+        add_values(o, nc.frozen[k].y, client.values_f32);
         o += '}';
     }
     o += "]}";
     client.emit_line(o);
 }
 
-void send_dfield(const GRAPH &g, const PhaseShown::Field &f)
+void send_dfield(PhaseClient &client, const GRAPH &g, const PhaseShown::Field &f)
 {
     std::string o;
-    begin_event(o, xpp::events::DIRECTION_FIELD_FIELD, g);
+    begin_event(o, client, xpp::events::DIRECTION_FIELD_FIELD, g);
     o += ",\"scaled\":";
     add_int(o, f.scaled);
     o += ",\"color\":";
@@ -249,37 +228,37 @@ void send_dfield(const GRAPH &g, const PhaseShown::Field &f)
     o += ",\"dv\":";
     xpp::json::json_append_number_shortest(o, f.dv);
     o += ",\"grid\":";
-    add_values(o, f.grid);
+    add_values(o, f.grid, client.values_f32);
     o += ",\"speed\":";
-    add_values(o, f.speed);
+    add_values(o, f.speed, client.values_f32);
     o += ",\"flows\":[";
     for (std::size_t k = 0; k < f.flows.size(); k++) {
         o += k ? ",{\"color\":" : "{\"color\":";
         o += xpp::quoted_color(f.flows[k].color);
         o += ",\"x\":";
-        add_values(o, f.flows[k].x);
+        add_values(o, f.flows[k].x, client.values_f32);
         o += ",\"y\":";
-        add_values(o, f.flows[k].y);
+        add_values(o, f.flows[k].y, client.values_f32);
         o += '}';
     }
     o += "]}";
     client.emit_line(o);
 }
 
-void update(xpp::Session &s)
+void update(xpp::Session &s, PhaseClient &client)
 {
     client.windows.resize(s.plot_windows->graph.size());
     for (int k = 0; k < static_cast<int>(s.plot_windows->graph.size()); k++) {
         const int pop = k == 0 ? s.plot_windows->active : (k == s.plot_windows->active ? 0 : k); /* the active window first */
         PhaseShown::Window &w = s.phase_shown->windows[pop];
-        ClientWindow &got = client.windows[pop];
+        PhaseClientWindow &got = client.windows[pop];
         if (!s.plot_windows->graph[pop].Use) {
             w = PhaseShown::Window(); /* a window made again later starts afresh */
-            got = ClientWindow();
+            got = PhaseClientWindow();
             continue;
         }
-        if (client.nullclines_on && due(got.nc, w.nc, w.nc_generation)) send_nullclines(s, pop, w.nc);
-        if (client.dfield_on && due(got.df, w.df, w.df_generation)) send_dfield(s.plot_windows->graph[pop], w.df);
+        if (client.nullclines_on && due(got.nc, w.nc, w.nc_generation)) send_nullclines(s, client, pop, w.nc);
+        if (client.dfield_on && due(got.df, w.df, w.df_generation)) send_dfield(client, s.plot_windows->graph[pop], w.df);
     }
 }
 
@@ -287,21 +266,20 @@ void update(xpp::Session &s)
 
 /* ---- the API: no exception leaves it (out of memory drops the record) ---- */
 
-void phase_data_init(PhaseDataEmit emit) { client.emit_line = emit; }
-
-void phase_data_subscribe(int nullclines, int dfield, int f32)
+void phase_data_subscribe(PhaseClient &client, int nullclines, int dfield, int f32)
 {
     client.nullclines_on = nullclines != 0;
     client.dfield_on = dfield != 0;
     client.values_f32 = f32 != 0;
-    for (ClientWindow &w : client.windows) w.nc.valid = w.df.valid = false; /* the next update sends */
+    for (PhaseClientWindow &w : client.windows) w.nc.valid = w.df.valid = false; /* the next update sends */
 }
 
 void phase_data_update(xpp::Session &s)
 {
-    if (!client.emit_line || (!client.nullclines_on && !client.dfield_on)) return;
+    PhaseClient *const client = s.client.phase;
+    if (!client || !client->emit_line || (!client->nullclines_on && !client->dfield_on)) return;
     try {
-        update(s);
+        update(s, *client);
     } catch (const std::bad_alloc &) {
         xpp::out_of_memory("sending the nullclines and direction fields");
     }
@@ -309,7 +287,8 @@ void phase_data_update(xpp::Session &s)
 
 void phase_data_cleared(xpp::Session &s, int pop)
 {
-    if (!client.emit_line || pop < 0 || pop >= static_cast<int>(s.plot_windows->graph.size())) return;
+    PhaseClient *const client = s.client.phase;
+    if (!client || !client->emit_line || pop < 0 || pop >= static_cast<int>(s.plot_windows->graph.size())) return;
     PhaseShown::Window &w = s.phase_shown->windows[pop];
     PhaseShown::Nullclines &nc = change(w.nc, w.nc_generation);
     nc.now = PhaseShown::Clines();
@@ -317,8 +296,8 @@ void phase_data_cleared(xpp::Session &s, int pop)
     change(w.df, w.df_generation) = PhaseShown::Field();
     /* the record may be a new Session's (a load's): its generations say
        nothing of what the client looked at */
-    if(static_cast<std::size_t>(pop)<client.windows.size())
-        client.windows[pop].nc.looked = client.windows[pop].df.looked = false;
+    if(static_cast<std::size_t>(pop)<client->windows.size())
+        client->windows[pop].nc.looked = client->windows[pop].df.looked = false;
 }
 
 void phase_data_nullclines(xpp::Session &s, const float *xn, int nx, const float *yn, int ny, int ix, int iy,
@@ -389,7 +368,7 @@ void phase_data_arrow(xpp::Session &s, double x, double y, double fx, double fy)
     }
 }
 
-void phase_data_flow_start(xpp::Session &s) { s.phase_shown->flowing = client.emit_line != nullptr; }
+void phase_data_flow_start(xpp::Session &s) { s.phase_shown->flowing = s.client.phase && s.client.phase->emit_line; }
 
 void phase_data_flow_next(xpp::Session &s) { s.phase_shown->trajectory++; }
 

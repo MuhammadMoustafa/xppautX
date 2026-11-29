@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <string_view>
+#include <vector>
 #include <vector>
 #include "colormap.h"
 #include "plot_state.h"
@@ -33,13 +35,33 @@ struct Session; /* session.h */
 
 typedef void (*PhaseDataEmit)(std::string_view line);
 
-/* the front end that sends the events; nothing is recorded before this, so
-   a program without such a front end (xppaut) pays nothing */
-void phase_data_init(PhaseDataEmit emit);
+/* what the client got of one record of a window: the generation of the
+   record it looked at last (looked: one of this Session's), and the
+   fingerprint of the record it got (valid: it got one) */
+struct Got {
+    unsigned long seen = 0;
+    bool looked = false;
+    bool valid = false;
+    std::uint64_t sent = 0;
+};
+
+/* what the client got of a window's two records */
+struct PhaseClientWindow {
+    Got nc, df;
+};
+
+/* The protocol client's: its sink, the events it subscribed to and what it got of
+   each window's records. The front end owns it (Session::client), so it outlives a load; nothing is
+   recorded or sent while the Session has none, or its emit_line is unset. */
+struct PhaseClient {
+    PhaseDataEmit emit_line = nullptr;
+    bool nullclines_on = false, dfield_on = false, values_f32 = false;
+    std::vector<PhaseClientWindow> windows;
+};
 
 /* {"cmd":"data"}: the events wanted from now on (each is sent for every
    window at the next update) and whether values go as base64 float32 */
-void phase_data_subscribe(int nullclines, int dfield, int f32);
+void phase_data_subscribe(PhaseClient &client, int nullclines, int dfield, int f32);
 
 /* plot window pop was blanked: it shows none of this any more */
 void phase_data_cleared(Session &s, int pop);

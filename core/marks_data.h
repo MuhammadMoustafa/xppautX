@@ -8,6 +8,9 @@
 #include <vector>
 #include "xpp_types.h"
 #include "plot_state.h"
+#include "colormap.h"
+#include "line_style.h"
+#include "text_style.h"
 
 namespace xpp {
 struct Session; /* session.h */
@@ -36,12 +39,84 @@ struct Session; /* session.h */
 
 typedef void (*MarksDataEmit)(std::string_view line);
 
-/* the front end that sends the events; nothing is recorded before this */
-void marks_data_init(MarksDataEmit emit);
+/* what a window's event says, kept for what a client was sent (marks_data.cpp builds and compares it) */
+namespace marks_sent {
 
-/* {"cmd":"data"}: whether "marks" is wanted from now on (sent for every
+struct Label {
+    int id; /* the annotation's id: the page names the label by it */
+    float x, y;
+    std::string text, source; /* as drawn, and as written (its \{expr}s unfilled) */
+    int size, font;
+    TextStyle style;
+    Color color;
+    bool operator==(const Label &o) const
+    {
+        return id == o.id && x == o.x && y == o.y && text == o.text && source == o.source && size == o.size && font == o.font
+               && style == o.style && color == o.color;
+    }
+};
+
+struct Grob {
+    int id;
+    int type;
+    Color color;
+    float xs, ys, xe, ye;
+    double size;
+    bool operator==(const Grob &o) const
+    {
+        return id == o.id && type == o.type && color == o.color && xs == o.xs && ys == o.ys && xe == o.xe && ye == o.ye
+               && size == o.size;
+    }
+};
+
+/* a frozen curve's values stay those of its generation: they are read
+   from frozen_curves.curve[slot] when sent */
+struct Frozen {
+    int slot;
+    unsigned long gen;
+    Color color;
+    LineStyle style;
+    int len;
+    std::string key, name;
+    bool operator==(const Frozen &o) const
+    {
+        return slot == o.slot && gen == o.gen && color == o.color && style == o.style && len == o.len && key == o.key
+               && name == o.name;
+    }
+};
+
+/* what a window's event says */
+struct Content {
+    std::vector<MarksShown::Equilibrium> eqs;
+    std::vector<Label> labels;
+    std::vector<Grob> grobs;
+    std::vector<Frozen> frozen;
+    bool operator==(const Content &o) const
+    {
+        return eqs == o.eqs && labels == o.labels && grobs == o.grobs && frozen == o.frozen;
+    }
+};
+
+} // namespace marks_sent
+
+/* What the protocol client got of one window: its last event's content. */
+struct MarksClientWindow {
+    marks_sent::Content sent;
+    bool valid = false; /* the client got `sent` */
+};
+/* The protocol client's: its sink, whether it subscribed, and what each window's
+   last event it got said. The front end owns it (Session::client), so it outlives a load; nothing is
+   recorded or sent while the Session has none, or its emit_line is unset. */
+struct MarksClient {
+    MarksDataEmit emit_line = nullptr;
+    bool marks_on = false, values_f32 = false;
+    std::vector<MarksClientWindow> windows;
+};
+
+
+/* {"cmd":"data"}: for the client, whether "marks" is wanted from now on (sent for every
    window at the next update) and whether values go as base64 float32 */
-void marks_data_subscribe(int on, int f32);
+void marks_data_subscribe(MarksClient &client, int on, int f32);
 
 /* plot window pop was blanked: it shows none of its marks any more */
 void marks_data_cleared(Session &s, int pop);

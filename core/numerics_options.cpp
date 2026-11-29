@@ -23,7 +23,6 @@
 #include "model_numerics.h"
 #include "xpp_util.h"
 #include "session_values.h"
-#include "data_event.h"
 #include "model_place.h"
 #include "model_features.h"
 #include "model_options.h"
@@ -156,8 +155,6 @@ std::string event_text(const xpp::Session &s)
     o += "]}";
     return o;
 }
-
-xpp::ChangedEvent<xpp::Session> event{event_text, "sending the numerics"};
 
 /* the value of text for field f of a model m's numerics, checked; false
    with why */
@@ -348,10 +345,6 @@ void setting_write(xpp::Session &s, const OptionRow &row, std::string_view text)
     if (check(s, row, text, v, why, command_place())) write_field(s, row, v);
 }
 
-void numerics_settings_init(NumericsSettingsEmit emit) { event.init(emit); }
-
-void numerics_settings_subscribe(const xpp::Session &s, int on) { event.subscribe(on != 0, s); }
-
-void numerics_settings_update(const xpp::Session &s) { event.update(s); }
+std::string numerics_settings_event_line(const xpp::Session &s) { return event_text(s); }
 
 } // namespace xpp

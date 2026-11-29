@@ -45,28 +45,6 @@ namespace xpp::json {
 
 namespace {
 
-/* the step being taken: its parts as JSON text, joined into its line
-   when it ends */
-struct StepTaken {
-    bool open = false;
-    std::string label;                /* for a person: "Initialconds → Go" */
-    std::string note;                 /* the note set before it began */
-    std::string cmd;                  /* a command, including an explicit save decision */
-    size_t save_answers = 0;          /* answers present before this save's conditional choice */
-    std::vector<std::string> answers; /* every answer, in the order asked: a value, a form's values, an object ({"key":"y"} for a choice), null for a cancel */
-    std::vector<size_t> files;        /* the file sections it read, in order */
-    std::vector<std::string> during;  /* the keys the job read itself, each {"key":K,"at":AT} */
-    bool view = false;                /* only changes what is shown */
-};
-
-struct Recorder {
-    std::optional<recx::Recording> rec;
-    std::string note; /* for the next step */
-    StepTaken step;
-    bool reading = false;        /* file_read() is reading a file itself */
-};
-
-Recorder recorder;
 
 /* a command's label, for a person reading the file */
 std::string command_label(const char *line)
@@ -136,7 +114,7 @@ std::string step_line(const StepTaken &t, const std::string &abort)
    those of a model loaded while recording too */
 void add_model_files(const xpp::Model &m)
 {
-    for (const xpp::ModelFile &f : m.record->files) recx::add_file(*recorder.rec, f);
+    for (const xpp::ModelFile &f : m.record->files) recx::add_file(*session.recorder.rec, f);
 }
 
 /* xpp::files::observe_reads' observer: a file the core opened for reading,
@@ -145,15 +123,15 @@ void add_model_files(const xpp::Model &m)
    the step that read it */
 void file_read(const std::string &path)
 {
-    if (!recorder.rec || recorder.reading || xpp::files::is_scratch(path)) return;
+    if (!session.recorder.rec || session.recorder.reading || xpp::files::is_scratch(path)) return;
     try {
         std::string bytes;
-        recorder.reading = true;
+        session.recorder.reading = true;
         const bool read = xpp::read_bytes(path, bytes);
-        recorder.reading = false;
+        session.recorder.reading = false;
         if (!read) return;
-        const size_t section = recx::add_file(*recorder.rec, {path, std::move(bytes)});
-        if (recorder.step.open) recorder.step.files.push_back(section);
+        const size_t section = recx::add_file(*session.recorder.rec, {path, std::move(bytes)});
+        if (session.recorder.step.open) session.recorder.step.files.push_back(section);
     } catch (const std::bad_alloc &) {
         xpp::out_of_memory("recording a file");
     }
@@ -161,7 +139,7 @@ void file_read(const std::string &path)
 
 xpp::Result<> start(xpp::Session &s)
 {
-    if (recorder.rec)
+    if (session.recorder.rec)
         return xpp::fail("recording", "Already recording: File/recorD again stops and saves the recording", xpp::command_place());
     /* the session as it is now, what the replay starts from (W59d) */
     std::optional<std::string> snapshot = xpp_session_snapshot(s);
@@ -172,8 +150,8 @@ xpp::Result<> start(xpp::Session &s)
     r.model = s.model().this_file;
     r.recorded = xpp::utc_now();
     r.snapshot = std::move(*snapshot);
-    recorder = Recorder{};
-    recorder.rec = std::move(r);
+    session.recorder = Recorder{};
+    session.recorder.rec = std::move(r);
     add_model_files(s.model());
     xpp::files::observe_reads(file_read);
     return {};
@@ -190,9 +168,9 @@ struct Saved {
    of the File menu is no step. */
 xpp::Result<std::optional<Saved>> stop(const xpp::Session &s, const std::string &name)
 {
-    if (!recorder.rec) return xpp::fail("recording", "Not recording", xpp::command_place());
-    recorder.step.open = false; /* this command is no step */
-    std::vector<recx::Step> &steps = recorder.rec->steps;
+    if (!session.recorder.rec) return xpp::fail("recording", "Not recording", xpp::command_place());
+    session.recorder.step.open = false; /* this command is no step */
+    std::vector<recx::Step> &steps = session.recorder.rec->steps;
     std::string file = name;
     if (file.empty()) {
         file = xpp::files::output_name(s.model().this_file,recx::extension);
@@ -200,7 +178,7 @@ xpp::Result<std::optional<Saved>> stop(const xpp::Session &s, const std::string 
         if (!file_selector("Save recording", file, "*" + std::string(recx::extension)) || file.empty()) return std::nullopt;
     }
     file = xpp::snapx::with_extension(file, recx::extension);
-    const xpp::Result<std::string> text = recx::text(*recorder.rec);
+    const xpp::Result<std::string> text = recx::text(*session.recorder.rec);
     if (!text) return std::unexpected(text.error());
     xpp::Result<> opened;
     const std::unique_ptr<xpp::Sink> w = open_sink_asking(*s.model().fs, file, false, &opened);
@@ -216,7 +194,7 @@ xpp::Result<std::optional<Saved>> stop(const xpp::Session &s, const std::string 
     bottom_msg(0, done);
     xpp::files::observe_reads(nullptr);
     const Saved saved{file, steps.size()};
-    recorder = Recorder{};
+    session.recorder = Recorder{};
     return saved;
 }
 
@@ -247,12 +225,12 @@ xpp::Result<std::string> recording_stop(const xpp::Session &s, const std::option
 
 xpp::Result<std::string> recording_add_note(const std::string &note)
 {
-    if (!recorder.rec) return xpp::fail("recording.add_note", "Not recording: a note goes with a recording's next step", xpp::command_place());
-    recorder.note = note;
+    if (!session.recorder.rec) return xpp::fail("recording.add_note", "Not recording: a note goes with a recording's next step", xpp::command_place());
+    session.recorder.note = note;
     return std::string("{\"note_added\":true}");
 }
 
-bool j_recording(void) { return recorder.rec.has_value(); }
+bool j_recording(void) { return session.recorder.rec.has_value(); }
 
 bool j_save_recording(xpp::Session &s)
 {
@@ -263,29 +241,29 @@ bool j_save_recording(xpp::Session &s)
 
 void record_begin(const char *line)
 {
-    if (!recorder.rec || !line_is_step(line)) return;
+    if (!session.recorder.rec || !line_is_step(line)) return;
     StepTaken t;
     t.open = true;
-    t.note = std::move(recorder.note);
-    recorder.note.clear();
+    t.note = std::move(session.recorder.note);
+    session.recorder.note.clear();
     const char kind = line_kind(line);
     t.view = kind == XPP_KIND_VIEW;
     t.label = command_label(line);
     t.cmd = std::string(js_raw(line));
-    recorder.step = std::move(t);
+    session.recorder.step = std::move(t);
 }
 
 void record_save_permission()
 {
-    StepTaken &t = recorder.step;
-    if (!recorder.rec || !t.open) return;
+    StepTaken &t = session.recorder.step;
+    if (!session.recorder.rec || !t.open) return;
     t.save_answers = t.answers.size();
 }
 
 void record_save_decision(int decision, bool asked)
 {
-    StepTaken &t = recorder.step;
-    if (!recorder.rec || !t.open) return;
+    StepTaken &t = session.recorder.step;
+    if (!session.recorder.rec || !t.open) return;
     if (asked && t.answers.size() > t.save_answers)
         t.answers.pop_back(); /* this save's choice becomes a decision, not a conditional answer */
     t.answers.push_back(xpp::format("{{\"save_replace\":{}}}", decision));
@@ -293,8 +271,8 @@ void record_save_decision(int decision, bool asked)
 
 void record_answer(const char *kind, const char *answer, bool ok)
 {
-    StepTaken &t = recorder.step;
-    if (!recorder.rec || !t.open) return;
+    StepTaken &t = session.recorder.step;
+    if (!session.recorder.rec || !t.open) return;
     if (!ok) t.answers.emplace_back("null");
     else if (strcmp(kind, "string") == 0) t.answers.emplace_back(js_find(answer, "value") ? js_raw(js_find(answer, "value")) : "\"\"");
     else if (strcmp(kind, "form") == 0) t.answers.emplace_back(js_find(answer, "values") ? js_raw(js_find(answer, "values")) : "[]");
@@ -308,8 +286,8 @@ namespace {
 /* A state-changing control belongs to the job that took it. */
 void record_during(std::string_view field, std::string_view value)
 {
-    StepTaken &t = recorder.step;
-    if (!recorder.rec || !t.open) return;
+    StepTaken &t = session.recorder.step;
+    if (!session.recorder.rec || !t.open) return;
     std::string at;
     buf_stopped_at(at);
     t.during.push_back(xpp::format("{{\"{}\":{},\"at\":{}}}", field, value, at));
@@ -323,24 +301,24 @@ void record_control(const char *line) { record_during("cmd", js_raw(line)); }
 
 void record_setting(const char *line)
 {
-    if (!recorder.rec) return;
+    if (!session.recorder.rec) return;
     StepTaken t;
     t.label = command_label(line);
     t.cmd = std::string(js_raw(line));
     /* before the step it came in: the value was set before that step
        computed anything */
-    std::vector<recx::Step> &steps = recorder.rec->steps;
+    std::vector<recx::Step> &steps = session.recorder.rec->steps;
     steps.push_back({"", step_line(t, "")});
 }
 
 void record_end(xpp::Session &s, bool cancelled, bool refused)
 {
-    if (!recorder.rec) return;
-    StepTaken &t = recorder.step;
+    if (!session.recorder.rec) return;
+    StepTaken &t = session.recorder.step;
     if (!t.open) return;
     t.open = false;
     if (refused) {
-        if (recorder.note.empty()) recorder.note = std::move(t.note);
+        if (session.recorder.note.empty()) session.recorder.note = std::move(t.note);
         return;
     }
     add_model_files(s.model());
@@ -351,14 +329,14 @@ void record_end(xpp::Session &s, bool cancelled, bool refused)
         buf_stopped_at(b);
         abort = std::move(b);
     }
-    recorder.rec->steps.push_back({std::move(t.note), step_line(t, abort)});
+    session.recorder.rec->steps.push_back({std::move(t.note), step_line(t, abort)});
 }
 
 void buf_recording(std::string &b)
 {
-    if (!recorder.rec) return;
-    buf_format(b, ",\"recording\":{{\"steps\":{:d},\"note\":", recorder.rec->steps.size());
-    buf_str(b, recorder.note);
+    if (!session.recorder.rec) return;
+    buf_format(b, ",\"recording\":{{\"steps\":{:d},\"note\":", session.recorder.rec->steps.size());
+    buf_str(b, session.recorder.note);
     BUF_LIT(b, "}");
 }
 

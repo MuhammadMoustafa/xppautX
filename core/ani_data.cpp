@@ -26,16 +26,6 @@ namespace xpp {
 
 namespace {
 
-/* The protocol client's: whether it subscribed, and whether and when it
-   got the last frame. It outlives a load, as the client does. */
-struct AniClient {
-    AniDataEmit emit_line = nullptr;
-    bool subscribed = false;
-    bool unsent = false; /* the Session's frame has not gone to the client */
-    std::chrono::steady_clock::time_point last_sent;
-    bool sent_once = false;
-};
-AniClient client;
 
 /* frames of Go and Fly go at most this often: 25 a second */
 const std::chrono::milliseconds MIN_GAP(40);
@@ -79,7 +69,7 @@ void color(std::string &prims, const xpp::Color &c)
     prims += xpp::quoted_color(c);
 }
 
-void send_frame(const std::string &frame)
+void send_frame(AniClient &client, const std::string &frame)
 {
     if (!client.emit_line || frame.empty()) return;
     client.emit_line(frame);
@@ -88,11 +78,12 @@ void send_frame(const std::string &frame)
     client.sent_once = true;
 }
 
+/* whether the Session has a client that takes frames: the primitives are recorded only then */
+bool recording(const xpp::Session &s) { return s.client.ani && s.client.ani->emit_line; }
+
 } // namespace
 
-void ani_data_init(AniDataEmit emit) { client.emit_line = emit; }
-
-void ani_data_subscribe(const xpp::Session &s, int on)
+void ani_data_subscribe(AniClient &client, const xpp::Session &s, int on)
 {
     client.subscribed = on != 0;
     client.unsent = client.subscribed && !s.ani_shown->frame.empty();
@@ -100,21 +91,22 @@ void ani_data_subscribe(const xpp::Session &s, int on)
 
 void ani_data_update(const xpp::Session &s)
 {
-    if (client.subscribed && client.unsent) send_frame(s.ani_shown->frame);
+    AniClient *const client = s.client.ani;
+    if (client && client->subscribed && client->unsent) send_frame(*client, s.ani_shown->frame);
 }
 
 void ani_data_forget(xpp::Session &s)
 {
     s.ani_shown->frame.clear();
     s.ani_shown->prims.clear();
-    client.unsent = false;
+    if (s.client.ani) s.client.ani->unsent = false;
 }
 
 void ani_data_begin(xpp::Session &s) { s.ani_shown->prims.clear(); }
 
 void ani_data_line(xpp::Session &s, double u1, double v1, double u2, double v2, const xpp::Color &c, double thick)
 {
-    if (!client.emit_line) return;
+    if (!recording(s)) return;
     std::string &prims = s.ani_shown->prims;
     open_prim(prims, "line");
     num(prims, u1);
@@ -130,7 +122,7 @@ void ani_data_line(xpp::Session &s, double u1, double v1, double u2, double v2, 
 static void box_prim(xpp::Session &s, const char *kind, double a, double b, double c, double d, const xpp::Color &col, double thick,
                      int fill)
 {
-    if (!client.emit_line) return;
+    if (!recording(s)) return;
     std::string &prims = s.ani_shown->prims;
     open_prim(prims, kind);
     num(prims, a);
@@ -161,7 +153,7 @@ void ani_data_ellipse(xpp::Session &s, double u, double v, double ru, double rv,
 
 void ani_data_dot(xpp::Session &s, double u, double v, int r, const xpp::Color &c)
 {
-    if (!client.emit_line) return;
+    if (!recording(s)) return;
     std::string &prims = s.ani_shown->prims;
     open_prim(prims, "dot");
     num(prims, u);
@@ -173,7 +165,7 @@ void ani_data_dot(xpp::Session &s, double u, double v, int r, const xpp::Color &
 
 void ani_data_text(xpp::Session &s, double u, double v, std::string_view text, const xpp::Color &c, int size, int font)
 {
-    if (!client.emit_line) return;
+    if (!recording(s)) return;
     std::string &prims = s.ani_shown->prims;
     open_prim(prims, "text");
     num(prims, u);
@@ -188,7 +180,7 @@ void ani_data_text(xpp::Session &s, double u, double v, std::string_view text, c
 
 void ani_data_end(xpp::Session &s, const AniDataFrame *f)
 {
-    if (!client.emit_line) return;
+    if (!recording(s)) return;
     std::string &prims = s.ani_shown->prims;
     std::string &o = s.ani_shown->frame;
     o.clear();
@@ -218,9 +210,10 @@ void ani_data_end(xpp::Session &s, const AniDataFrame *f)
     o += prims;
     o += "]}";
     prims.clear();
+    AniClient &client = *s.client.ani;
     client.unsent = true;
     if (client.subscribed && (!client.sent_once || std::chrono::steady_clock::now() - client.last_sent >= MIN_GAP))
-        send_frame(o);
+        send_frame(client, o);
 }
 
 } // namespace xpp

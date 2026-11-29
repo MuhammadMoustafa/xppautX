@@ -34,6 +34,13 @@
 #include "data_event.h"
 #include "event_registry.h"
 #include "session.h"
+#include "plot_data.h"
+#include "marks_data.h"
+#include "phase_data.h"
+#include "ani_data.h"
+#include "numerics_options.h"
+#include "json_player_state.h"
+#include "json_record_state.h"
 #include "autox_data.h"
 #include "autox_options.h"
 #include "xpp_error.h"
@@ -144,6 +151,33 @@ struct ProtocolSession {
     xpp::ChangedEvent<xpp::Session> autoxview{autox_view_event_line, "sending autoX's view"};
     xpp::ChangedEvent<xpp::Session> autoxscript{autox_script_event_line, "sending autoX's script runs"};
     xpp::ChangedEvent<xpp::Session> windows{windows_event_line, "sending the windows"};
+    /* the protocol's output stream and the line read last (json_io.cpp), the open ask (json_prompts.cpp), and the pacing of
+       the long loops' flush and progress; the recording in progress and the .recx player (json_record.cpp, json_player.cpp) */
+    struct ProtocolIo {
+        FILE *proto = nullptr;              /* the protocol's output (nullptr: --silent, nowhere) */
+        unsigned long line_seq = 0;         /* the sequence number of the line read_line gave last */
+        bool line_refused = false;          /* classify() refused it during a computation */
+        std::string last_line;              /* the line read_line gave last, freed at the next call */
+    } io;
+    struct OpenAsk {
+        int id = 0;
+        bool user = false;                  /* the open ask is the user's to answer, not the client's (pixels) */
+        const char *kind = "";              /* the open ask's kind, a literal (ask_begin) */
+        std::string answer;                 /* the answer taken last */
+        std::string script;                 /* the open question (cut to SCRIPT_ASK_MAX), for silent_fail() */
+    } ask;
+    double abort_poll_last = 0, progress_last = 0;
+    int aplot_dirty = 0; /* the data behind an array plot changed (json_windows.cpp) */
+    Recorder recorder;
+    Player player;
+    xpp::ChangedEvent<xpp::Session> numerics{xpp::numerics_settings_event_line, "sending the numerics"};
+    /* what the data modules keep of this client: its subscriptions, its sink and what it was sent (the modules' own types).
+       They outlive a load, so every Session this front end serves points at them (attach_client) */
+    xpp::PlotClient plot;
+    xpp::MarksClient marks;
+    xpp::PhaseClient phase;
+    xpp::AniClient ani;
+    void attach_client(xpp::Session &s) { s.client = {&plot, &marks, &phase, &ani}; }
     std::vector<ClientDiagramView> client_diagram{1}; /* the lists the client holds, one per view */
     bool diagram_subscribed = true; /* diagrams are sent until a client explicitly opts out */
     /* the heavy data events the client subscribed to (event_streams.h's names, in its order) and whether their arrays go as float32 */

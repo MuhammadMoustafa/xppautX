@@ -43,41 +43,6 @@ namespace xpp {
 
 namespace {
 
-/* what a window's series shows: equal signatures, the same event */
-struct SeriesSig : xpp::PlotCurves {
-    unsigned long win, version;
-    std::string name;
-    int rows;
-    std::string xlabel, ylabel, zlabel; /* a label change alone sends the series again */
-    bool operator==(const SeriesSig &) const = default;
-};
-
-/* what the client holds of each window (graph index): its last full
-   series, the columns of it, and how many of its first rows still equal
-   storage (appends continue from there) */
-struct Sent {
-    bool valid = false;
-    SeriesSig sig;
-    std::vector<int> cols;
-    int held = 0;
-};
-
-/* The protocol client's: the events it subscribed to and what it was sent
-   of them. It outlives a load (a Session's earlier runs and zoom are the
-   Session's plot_display), so the data's version it is told never
-   repeats while it is connected. */
-struct PlotClient {
-    PlotDataEmit emit_line = nullptr;
-    bool series_on = false, plots_on = false, series_f32 = false;
-    unsigned long data_version = 0; /* counts data changes */
-    std::vector<Sent> sent{1};
-    int rows_seen = 0;     /* storage rows when last seen: fewer next time means it started again */
-    std::vector<int> appended; /* the graph indices that got appends in this command */
-    double last_append = 0; /* when the last append went (xpp::every) */
-    std::string plots_sent;
-    bool plots_valid = false;
-};
-PlotClient client;
 
 /* the least time between two appends of a live run: about one a display
    frame (60 Hz), so the page extends the curve at every frame it draws
@@ -90,9 +55,9 @@ constexpr double append_every = 1.0 / 60;
 
 void add_int(std::string &o, long v) { o += std::to_string(v); }
 
-void emit(const std::string &s)
+void emit(const PlotClient &client, const std::string &line)
 {
-    if (client.emit_line) client.emit_line(s);
+    if (client.emit_line) client.emit_line(line);
 }
 
 /* ---- series ---- */
@@ -110,7 +75,7 @@ xpp::PlotCurves curves_of(const GRAPH &g)
     return c;
 }
 
-SeriesSig series_sig(const xpp::Session &s, int pop)
+SeriesSig series_sig(const xpp::Session &s, const PlotClient &client, int pop)
 {
     SeriesSig sig{};
     const GRAPH &g = s.plot_windows->graph[pop];
@@ -137,9 +102,9 @@ bool same_plot(const SeriesSig &a, const SeriesSig &b)
 }
 
 /* rows [from, to) of storage column col as a JSON value */
-void add_values(std::string &o, const DATA_VIEW &view, int col, int from, int to)
+void add_values(std::string &o, const DATA_VIEW &view, int col, int from, int to, bool f32)
 {
-    xpp_series_append(o, view.data[col], from, to - from, client.series_f32);
+    xpp_series_append(o, view.data[col], from, to - from, f32);
 }
 
 void add_curves(std::string &o, const xpp::PlotCurves &s)
@@ -218,7 +183,7 @@ bool same_curves(const xpp::PlotCurves &a, const xpp::PlotCurves &b) { return a 
    `clear`), then with `keep` makes the series it holds now its newest run
    (ours, the last one: the client has its data already), or adds the last
    `added` of ours; `erased` as now */
-void emit_runs(xpp::Session &s, int pop, bool clear, std::size_t drop, std::size_t added, bool keep = false)
+void emit_runs(xpp::Session &s, PlotClient &client, int pop, bool clear, std::size_t drop, std::size_t added, bool keep = false)
 {
     xpp::PlotDisplay &d = disp(s, pop);
     std::string o = xpp::events::open(xpp::events::PLOT_RUNS) + ",\"win\":";
@@ -256,7 +221,7 @@ void emit_runs(xpp::Session &s, int pop, bool clear, std::size_t drop, std::size
         o += "]}";
     }
     o += "]}";
-    emit(o);
+    emit(client, o);
 }
 
 /* `r` becomes window pop's newest earlier run (within the limits); how many
@@ -288,28 +253,28 @@ Kept keep_run(xpp::Session &s, int pop, xpp::PlotRun &&r)
 
 /* window pop's current run replaced by the full series `s` of `cols`; `refresh`: the
    client asked again for what it had (nothing about the runs changed) */
-void runs_on_full(xpp::Session &s, int pop, const SeriesSig &sig, const std::vector<int> &cols, int rows, bool refresh)
+void runs_on_full(xpp::Session &s, PlotClient &client, int pop, const SeriesSig &sig, const std::vector<int> &cols, int rows, bool refresh)
 {
     xpp::PlotDisplay &d = disp(s, pop);
     if (refresh && d.has_cur && same_curves(d.cur.curves, sig) && d.cur_version == sig.version) {
-        if (!d.runs.empty() || d.erased) emit_runs(s, pop, true, 0, d.runs.size());
+        if (!d.runs.empty() || d.erased) emit_runs(s, client, pop, true, 0, d.runs.size());
     } else if (!d.has_cur || !same_curves(d.cur.curves, sig)) {
         if (!d.runs.empty() || d.erased || d.live) {
             d.runs.clear();
             d.erased = d.live = false;
-            emit_runs(s, pop, true, 0, 0);
+            emit_runs(s, client, pop, true, 0, 0);
         }
     } else if (d.erased || d.live) {
         const bool was = d.erased;
         d.erased = d.live = false;
-        if (was) emit_runs(s, pop, false, 0, 0);
+        if (was) emit_runs(s, client, pop, false, 0, 0);
     } else if (sig.version != d.cur_version && d.cur.rows > 0) {
         if (d.freeze_runs) {
             const Kept k = keep_run(s, pop, std::move(d.cur));
-            emit_runs(s, pop, false, k.drop, 0, k.kept);
+            emit_runs(s, client, pop, false, k.drop, 0, k.kept);
         } else {
             d.runs.clear();
-            emit_runs(s, pop, true, 0, 0);
+            emit_runs(s, client, pop, true, 0, 0);
         }
     }
     d.has_cur = true;
@@ -324,7 +289,7 @@ void runs_on_full(xpp::Session &s, int pop, const SeriesSig &sig, const std::vec
 
 /* an append from row `from` continues window pop's current run; then the
    rows [from, rows) of its columns join the copy */
-void runs_on_append(xpp::Session &s, int pop, int from, int rows)
+void runs_on_append(xpp::Session &s, PlotClient &client, int pop, int from, int rows)
 {
     xpp::PlotDisplay &d = disp(s, pop);
     if (from < d.cur.rows) { /* a new run (or the next of a range): the rows it replaces become an earlier run */
@@ -346,12 +311,12 @@ void runs_on_append(xpp::Session &s, int pop, int from, int rows)
         d.erased = false;
         d.live = true;
         if (!d.freeze_runs) d.runs.clear();
-        emit_runs(s, pop, !d.freeze_runs, k.drop, 0, k.kept);
+        emit_runs(s, client, pop, !d.freeze_runs, k.drop, 0, k.kept);
     } else if (!(d.live && !d.erased)) {
         const bool was = d.erased;
         d.erased = false;
         d.live = true;
-        if (was) emit_runs(s, pop, false, 0, 0);
+        if (was) emit_runs(s, client, pop, false, 0, 0);
     }
     d.cur.rows = rows;
     for (std::size_t k = 0; k < d.cur.cols.size(); k++) {
@@ -364,10 +329,10 @@ void runs_on_append(xpp::Session &s, int pop, int from, int rows)
 void runs_forget(xpp::Session &s, int pop) { disp(s, pop) = xpp::PlotDisplay(); }
 
 /* window pop's whole series: rows 0..rows of the columns its curves use */
-void send_series(xpp::Session &s, int pop, const SeriesSig &sig, int rows)
+void send_series(xpp::Session &s, PlotClient &client, int pop, const SeriesSig &sig, int rows)
 {
     const std::vector<int> cols = used_columns(sig, s.data->view.maxcol);
-    runs_on_full(s, pop, sig, cols, rows, !client.sent[pop].valid);
+    runs_on_full(s, client, pop, sig, cols, rows, !client.sent[pop].valid);
     std::string o = xpp::events::open(xpp::events::PLOT_SERIES) + ",\"win\":";
     xpp::json_append_string(o,sig.name);
     o += ",\"rows\":";
@@ -393,12 +358,12 @@ void send_series(xpp::Session &s, int pop, const SeriesSig &sig, int rows)
         o += ",\"name\":";
         xpp::json_append_string(o, xpp::ind_to_sym(s,cols[k]));
         o += ",\"data\":";
-        add_values(o, s.data->view, cols[k], 0, rows);
+        add_values(o, s.data->view, cols[k], 0, rows, client.series_f32);
         o += '}';
     }
     o += "]}";
-    emit(o);
-    Sent &w = client.sent[pop];
+    emit(client, o);
+    PlotSent &w = client.sent[pop];
     w.valid = true;
     w.sig = sig;
     w.cols = cols;
@@ -408,10 +373,10 @@ void send_series(xpp::Session &s, int pop, const SeriesSig &sig, int rows)
 
 /* rows [from, rows) of window pop's columns as an append: the client keeps
    its rows before `from` and adds these */
-void send_append(xpp::Session &s, int pop, unsigned long win, int from, int rows)
+void send_append(xpp::Session &s, PlotClient &client, int pop, unsigned long win, int from, int rows)
 {
-    Sent &w = client.sent[pop];
-    runs_on_append(s, pop, from, rows);
+    PlotSent &w = client.sent[pop];
+    runs_on_append(s, client, pop, from, rows);
     std::string o = xpp::events::open(xpp::events::PLOT_SERIES) + ",\"op\":\"append\",\"win\":";
     xpp::json_append_string(o,xpp::window_name(s,win));
     o += ",\"from\":";
@@ -425,19 +390,19 @@ void send_append(xpp::Session &s, int pop, unsigned long win, int from, int rows
         o += "{\"col\":";
         add_int(o, w.cols[k]);
         o += ",\"data\":";
-        add_values(o, s.data->view, w.cols[k], from, rows);
+        add_values(o, s.data->view, w.cols[k], from, rows, client.series_f32);
         o += '}';
     }
     o += "]}";
-    emit(o);
+    emit(client, o);
     w.held = rows;
 }
 
 /* whether window pop's appends go on from what the client holds: the same
    window and curves as its last full series, the same columns */
-bool appends_continue(xpp::Session &s, int pop, const SeriesSig &sig)
+bool appends_continue(xpp::Session &s, const PlotClient &client, int pop, const SeriesSig &sig)
 {
-    const Sent &w = client.sent[pop];
+    const PlotSent &w = client.sent[pop];
     return w.valid && same_plot(sig, w.sig) && disp(s, pop).has_cur && disp(s, pop).cur.cols == w.cols;
 }
 
@@ -454,16 +419,16 @@ std::vector<int> live_graphs(const xpp::Session &s)
 }
 
 /* during a run: the live windows' rows stored since what the client holds */
-void series_append(xpp::Session &s, int rows)
+void series_append(xpp::Session &s, PlotClient &client, int rows)
 {
     client.appended = live_graphs(s);
     for (const int pop : client.appended) {
-        const SeriesSig sig = series_sig(s, pop);
-        if (!appends_continue(s, pop, sig)) {
-            send_series(s, pop, sig, rows); /* other columns: the whole series, as far as it goes */
+        const SeriesSig sig = series_sig(s, client, pop);
+        if (!appends_continue(s, client, pop, sig)) {
+            send_series(s, client, pop, sig, rows); /* other columns: the whole series, as far as it goes */
             continue;
         }
-        if (rows > client.sent[pop].held) send_append(s, pop, sig.win, client.sent[pop].held, rows);
+        if (rows > client.sent[pop].held) send_append(s, client, pop, sig.win, client.sent[pop].held, rows);
     }
 }
 
@@ -471,10 +436,10 @@ void series_append(xpp::Session &s, int rows)
    last append, then `end` with the data's version. The client holds the whole
    series already, so it is not sent again (a million rows are tens of MB),
    and the current run's copy (runs_on_append's) is complete as it is. */
-void series_end(xpp::Session &s, int pop, const SeriesSig &sig, int rows)
+void series_end(xpp::Session &s, PlotClient &client, int pop, const SeriesSig &sig, int rows)
 {
-    Sent &w = client.sent[pop];
-    if (rows > w.held) send_append(s, pop, sig.win, w.held, rows);
+    PlotSent &w = client.sent[pop];
+    if (rows > w.held) send_append(s, client, pop, sig.win, w.held, rows);
     xpp::PlotDisplay &d = disp(s, pop);
     d.live = false; /* the run ends here; an append cleared any erase */
     d.cur_version = sig.version;
@@ -485,7 +450,7 @@ void series_end(xpp::Session &s, int pop, const SeriesSig &sig, int rows)
     o += ",\"version\":";
     add_int(o, static_cast<long>(sig.version));
     o += '}';
-    emit(o);
+    emit(client, o);
     w.sig = sig;
     client.rows_seen = rows;
 }
@@ -493,7 +458,7 @@ void series_end(xpp::Session &s, int pop, const SeriesSig &sig, int rows)
 /* the series of every window that changed, the active one first, and
    always the one that got appends: its end, or its whole series when what
    it shows changed */
-void series_update(xpp::Session &s)
+void series_update(xpp::Session &s, PlotClient &client)
 {
     client.sent.resize(s.plot_windows->graph.size());
     for (int k = 0; k < static_cast<int>(s.plot_windows->graph.size()); k++) {
@@ -503,15 +468,15 @@ void series_update(xpp::Session &s)
             runs_forget(s, pop);
             continue;
         }
-        const SeriesSig sig = series_sig(s, pop);
+        const SeriesSig sig = series_sig(s, client, pop);
         const int rows = s.data->view.dataflag ? sig.rows : 0;
         const bool appended = std::ranges::find(client.appended, pop) != client.appended.end();
-        if (appended && appends_continue(s, pop, sig) && rows >= client.sent[pop].held) {
-            series_end(s, pop, sig, rows);
+        if (appended && appends_continue(s, client, pop, sig) && rows >= client.sent[pop].held) {
+            series_end(s, client, pop, sig, rows);
             continue;
         }
         if (!appended && client.sent[pop].valid && same(sig, client.sent[pop].sig)) continue;
-        send_series(s, pop, sig, rows);
+        send_series(s, client, pop, sig, rows);
     }
     client.appended.clear();
 }
@@ -544,7 +509,7 @@ void add_zoom(std::string &o, const xpp::AxisRange &r)
     o += ']';
 }
 
-std::string plots_event(xpp::Session &s)
+std::string plots_event(xpp::Session &s, const PlotClient &client)
 {
     std::string o = xpp::events::open(xpp::events::PLOT_SHOWN) + ",\"active\":";
     xpp::json_append_string(o,xpp::window_name(s,s.plot_windows->graph[s.plot_windows->active].w));
@@ -590,18 +555,18 @@ std::string plots_event(xpp::Session &s)
         o += ",\"freeze\":";
         add_int(o, disp(s, pop).freeze_runs);
         o += ',';
-        add_curves(o, series_sig(s, pop));
+        add_curves(o, series_sig(s, client, pop));
         o += '}';
     }
     o += "]}";
     return o;
 }
 
-void plots_update(xpp::Session &s)
+void plots_update(xpp::Session &s, PlotClient &client)
 {
-    std::string o = plots_event(s);
+    std::string o = plots_event(s, client);
     if (client.plots_valid && o == client.plots_sent) return;
-    emit(o);
+    emit(client, o);
     client.plots_sent.swap(o);
     client.plots_valid = true;
 }
@@ -625,24 +590,23 @@ std::string line_style_json(const LineStyle &style)
     return o;
 }
 
-void plot_data_init(PlotDataEmit emit) { client.emit_line = emit; }
-
-void plot_data_subscribe(int series, int plots, int f32)
+void plot_data_subscribe(PlotClient &client, int series, int plots, int f32)
 {
     client.series_on = series != 0;
     client.plots_on = plots != 0;
     client.series_f32 = f32 != 0;
-    for (Sent &w : client.sent) w.valid = false; /* the next update sends */
+    for (PlotSent &w : client.sent) w.valid = false; /* the next update sends */
     client.plots_valid = false;
     client.appended.clear();
 }
 
-void plot_data_changed(void) { client.data_version++; }
+void plot_data_changed(PlotClient &client) { client.data_version++; }
 
 /* the windows a command draws on: all of ActiveWinList under Simulplot, else the active one */
 void plot_data_picture(xpp::Session &s, int redraw)
 {
-    if (!client.series_on) return;
+    if (!s.client.plot || !s.client.plot->series_on) return;
+    PlotClient &client = *s.client.plot;
     const XppPlotWindows &w = *s.plot_windows;
     const int n = w.simul ? w.count : 1;
     try {
@@ -652,13 +616,13 @@ void plot_data_picture(xpp::Session &s, int redraw)
             std::string o = xpp::events::open(redraw ? xpp::events::PLOT_REDRAWN : xpp::events::PLOT_CLEARED) + ",\"win\":";
             xpp::json_append_string(o,w.graph[pop].name);
             o += '}';
-            emit(o);
+            emit(client, o);
             xpp::PlotDisplay &d = disp(s, pop);
             if (redraw ? (!d.runs.empty() || d.erased) : true) {
                 if (!redraw) d.runs.clear();
                 d.erased = !redraw;
                 d.live = false;
-                emit_runs(s, pop, !redraw, 0, 0);
+                emit_runs(s, client, pop, !redraw, 0, 0);
             }
         }
     } catch (const std::bad_alloc &) {
@@ -669,17 +633,18 @@ void plot_data_picture(xpp::Session &s, int redraw)
 /* the encoding the client asked for in its last "data" command (docs/ui-v2.md
    T12, "reuse series_enc"): other events that carry value arrays outside the
    subscription list (aplot) still honour it. */
-int plot_data_want_f32(void) { return client.series_f32; }
+int plot_data_want_f32(const PlotClient &client) { return client.series_f32; }
 
 void plot_data_rows_stored(xpp::Session &s, int nrows)
 {
-    if (!client.series_on) return;
+    if (!s.client.plot || !s.client.plot->series_on) return;
+    PlotClient &client = *s.client.plot;
     if (nrows <= client.rows_seen) /* storage started again from its first row */
-        for (Sent &w : client.sent) w.held = 0;
+        for (PlotSent &w : client.sent) w.held = 0;
     client.rows_seen = nrows;
     if (!xpp::every(client.last_append, append_every)) return;
     try {
-        series_append(s, nrows);
+        series_append(s, client, nrows);
     } catch (const std::bad_alloc &) {
         xpp::out_of_memory("sending the rows a run stored");
     }
@@ -687,9 +652,11 @@ void plot_data_rows_stored(xpp::Session &s, int nrows)
 
 void plot_data_update(xpp::Session &s)
 {
+    if (!s.client.plot) return;
+    PlotClient &client = *s.client.plot;
     try {
-        if (client.plots_on) plots_update(s);
-        if (client.series_on) series_update(s);
+        if (client.plots_on) plots_update(s, client);
+        if (client.series_on) series_update(s, client);
     } catch (const std::bad_alloc &) {
         xpp::out_of_memory("sending the plots");
     }

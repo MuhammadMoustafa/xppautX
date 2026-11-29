@@ -33,7 +33,8 @@ xpp::Loaded open_model(const std::string &model)
 
 TEST_CASE("test_anix")
 {
-    xpp::ani_data_init([](std::string_view) {});
+    xpp::AniClient ani;
+    ani.emit_line = [](std::string_view) {};
     xpp::LineReader cases("tests/animations/imports.tsv");
     CHECK(cases);
     int models = 0;
@@ -47,6 +48,7 @@ TEST_CASE("test_anix")
         CHECK(loaded.has_value());
         if (!loaded) continue;
         auto &s = **loaded;
+        s.client.ani = &ani;
         std::string source;
         CHECK(xpp::read_bytes(input, source));
         auto original = xpp::read_animation(s, source, input);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <string>
 #include <string_view>
 
@@ -28,12 +29,20 @@ struct Session; /* session.h */
 
 typedef void (*AniDataEmit)(std::string_view line);
 
-/* the front end that sends the events; nothing is recorded before this */
-void ani_data_init(AniDataEmit emit);
+/* The protocol client's: its sink, whether it subscribed, and whether and when it
+   got the last frame. The front end owns it (Session::client), so it outlives a load;
+   nothing is recorded or sent while the Session has none, or its emit_line is unset. */
+struct AniClient {
+    AniDataEmit emit_line = nullptr;
+    bool subscribed = false;
+    bool unsent = false; /* the Session's frame has not gone to the client */
+    std::chrono::steady_clock::time_point last_sent;
+    bool sent_once = false;
+};
 
 /* {"cmd":"data"} with or without "ani": the last frame s drew goes at the
    end of that command */
-void ani_data_subscribe(const Session &s, int on);
+void ani_data_subscribe(AniClient &client, const Session &s, int on);
 
 /* the end of a command on s: the frame that has not gone yet */
 void ani_data_update(const Session &s);

@@ -49,13 +49,7 @@ namespace xpp::json {
 namespace {
 
 
-int ask_id;
-int ask_user; /* the open ask is the user's to answer, not the client's (pixels) */
-const char *ask_kind = ""; /* the open ask's kind, a literal (ask_begin) */
-std::string answer;
-
 constexpr size_t SCRIPT_ASK_MAX = 399;
-std::string script_ask; /* the open question (cut to SCRIPT_ASK_MAX), for silent_fail() */
 
 } // namespace
 
@@ -71,17 +65,17 @@ int ask_wait(std::string &b, int id)
     autox_settings_update(s);
     json_flush();
     if (session.generated) {
-        xpp::guard_alloc("asking", [&] { script_ask.assign(b, 0, SCRIPT_ASK_MAX); });
+        xpp::guard_alloc("asking", [&] { session.ask.script.assign(b, 0, SCRIPT_ASK_MAX); });
     }
     send_buf(b);
-    if (session.silent && !ask_user) {
+    if (session.silent && !session.ask.user) {
         j_command_error("play", "This command requires an image from the interface");
         quit_session();
     }
     /* The internal list advances at an ask; the recording player gives
        its own answer when its time comes (json_player.cpp). */
     if (session.generated) xpp::inbox::generated_advance();
-    else if (ask_user) player_asked(ask_kind);
+    else if (session.ask.user) player_asked(session.ask.kind);
     for (;;) {
         char *line = read_line(xpp::inbox::From::any, player_wait_ms());
         int lid;
@@ -99,26 +93,26 @@ int ask_wait(std::string &b, int id)
            once the command is done */
         if (quit_waits(line)) {
             defer_line(line, false);
-            if (ask_user) record_answer(ask_kind, "{}", false);
+            if (session.ask.user) record_answer(session.ask.kind, "{}", false);
             return 0;
         }
         /* an id-less answer answers whichever ask is pending: a script
            cannot know the id handed out at run time (docs/protocol.md) */
         lid = get_int(line, "id", -1);
         if (is_cmd(line, "answer") && (lid == -1 || lid == id)) {
-            xpp::guard_alloc("taking an answer", [&] { answer = line; });
+            xpp::guard_alloc("taking an answer", [&] { session.ask.answer = line; });
             /* an Abort sent before this answer no longer stops the command */
-            if (ask_user) xpp::job::resume(read_line_seq());
-            const char *ok = js_find(answer.c_str(), "ok");
-            const bool answered = ok == NULL || get_num(answer.c_str(), "ok", 0) != 0;
+            if (session.ask.user) xpp::job::resume(read_line_seq());
+            const char *ok = js_find(session.ask.answer.c_str(), "ok");
+            const bool answered = ok == NULL || get_num(session.ask.answer.c_str(), "ok", 0) != 0;
             /* the user's answer is part of the step a recording is taking
                (a pixels ask is the client's to answer: no step's) */
-            if (ask_user) record_answer(ask_kind, answer.c_str(), answered);
+            if (session.ask.user) record_answer(session.ask.kind, session.ask.answer.c_str(), answered);
             return answered;
         }
         /* for a script this line was supposed to answer this ask, and
            nothing after it can line up */
-        if (session.generated) silent_fail("does not answer the open question", line, script_ask.c_str());
+        if (session.generated) silent_fail("does not answer the open question", line, session.ask.script.c_str());
         /* an option (W106): at once before the command computes, else
            after it (take_setting) */
         if (!session.generated && line_kind(line) == XPP_KIND_OPTION) {
@@ -135,11 +129,11 @@ int ask_wait(std::string &b, int id)
 int ask_begin(std::string &b, const char *kind)
 {
     b.clear();
-    ask_id++;
-    ask_user = strcmp(kind, "pixels") != 0;
-    ask_kind = kind;
-    buf_format(b, "{},\"job\":{},\"id\":{:d},\"kind\":\"{}\"", xpp::events::open(xpp::events::ASK), xpp::job::number(), ask_id, kind);
-    return ask_id;
+    session.ask.id++;
+    session.ask.user = strcmp(kind, "pixels") != 0;
+    session.ask.kind = kind;
+    buf_format(b, "{},\"job\":{},\"id\":{:d},\"kind\":\"{}\"", xpp::events::open(xpp::events::ASK), xpp::job::number(), session.ask.id, kind);
+    return session.ask.id;
 }
 
 void send_error(std::string_view ev, const xpp::Error &e)
@@ -225,7 +219,7 @@ int j_dialog(std::string_view title, std::string_view name, std::string &value, 
     buf_str(b, cancel);
     buf_kinds(b, &kind, kind, 1);
     if (!ask_wait(b, id)) return 0;
-    get_string(answer.c_str(), "value", value); /* whole: no dialog cuts (W76) */
+    get_string(session.ask.answer.c_str(), "value", value); /* whole: no dialog cuts (W76) */
     return 1;
 }
 
@@ -249,13 +243,13 @@ int j_choose(std::string_view title, std::string_view q, std::span<const std::st
     BUF_LIT(b, ",\"keys\":");
     buf_str(b, keys);
     if (!ask_wait(b, id)) return 0;
-    get_string(answer.c_str(), "key", k);
-    const int index = get_int(answer.c_str(), "index", -1);
+    get_string(session.ask.answer.c_str(), "key", k);
+    const int index = get_int(session.ask.answer.c_str(), "index", -1);
     if (k.empty() && index >= 0 && static_cast<std::size_t>(index) < choices.size()) return MENU_UNKEYED + index;
     return static_cast<unsigned char>(k[0]);
 }
 
-const char *ask_answer(void) { return answer.c_str(); }
+const char *ask_answer(void) { return session.ask.answer.c_str(); }
 
 namespace {
 
@@ -315,7 +309,7 @@ int form(std::string_view title, const char *const *names, std::span<std::string
         buf_str_array(b, rows.data(), static_cast<int>(rows.size()));
     }
     if (!ask_wait(b, id)) return 0;
-    const char *arr = js_find(answer.c_str(), "values");
+    const char *arr = js_find(session.ask.answer.c_str(), "values");
     for (int i = 0; i < n; i++) {
         const char *e = js_elem(arr, i);
         if (e) js_string(e, values[i]);
@@ -382,8 +376,8 @@ int j_file_selector(std::string_view title, std::string &file, std::string_view 
             buf_str_array(b, files);
         }
         if (!ask_wait(b, id)) return 0;
-        if (get_string(answer.c_str(), "wild", cd) && !cd.empty()) pattern = cd;
-        if (get_string(answer.c_str(), "cd", cd) && !cd.empty()) {
+        if (get_string(session.ask.answer.c_str(), "wild", cd) && !cd.empty()) pattern = cd;
+        if (get_string(session.ask.answer.c_str(), "cd", cd) && !cd.empty()) {
             const std::string into = xpp::files::folder_in(dir, cd);
             if (into.empty()) xpp::log(XPP_LOG_WARN, "Can't go to directory {}\n", cd);
             else {
@@ -392,12 +386,12 @@ int j_file_selector(std::string_view title, std::string &file, std::string_view 
             }
             continue;
         }
-        if (!js_find(answer.c_str(), "file")) continue; /* a new pattern alone lists again */
-        get_string(answer.c_str(), "file", file); /* a name in the folder or a full path, whole (W88) */
+        if (!js_find(session.ask.answer.c_str(), "file")) continue; /* a new pattern alone lists again */
+        get_string(session.ask.answer.c_str(), "file", file); /* a name in the folder or a full path, whole (W88) */
         if (file.empty()) return 0;
         /* a browser save (W786): the page's default name, written into a scratch folder the page fetches once (/download/NAME), never the
            model's folder; no replace question, the folder is new */
-        const char *scratch = js_find(answer.c_str(), "scratch");
+        const char *scratch = js_find(session.ask.answer.c_str(), "scratch");
         if (strcmp(mode, "write") == 0 && scratch && std::string_view(scratch).starts_with("true")) {
             if (!xpp::files::name_ok(file)) {
                 j_command_error("save", xpp::format("{} is not a plain base name", file));
@@ -413,7 +407,7 @@ int j_file_selector(std::string_view title, std::string &file, std::string_view 
             return 1;
         }
         if (strcmp(mode, "write") == 0 &&
-            !xpp::ok_or_show(read_save_replace(answer.c_str(), session.save_replace))) return 0;
+            !xpp::ok_or_show(read_save_replace(session.ask.answer.c_str(), session.save_replace))) return 0;
         /* Only the native picker's single-use path grant permits a disk path.
            Typed browser/server names stay in the model folder; replay also
            passes the file owner's write_path_ok guard. */
@@ -455,17 +449,17 @@ int data_to_pixel(double v, double v0, double v1, int p0, int p1)
 void answer_point(xpp::Session &s, unsigned long win, int k, int *x, int *y)
 {
     static constexpr std::array<const char *, 2> px = {"x", "x2"}, py = {"y", "y2"}, dx = {"xd", "xd2"}, dy = {"yd", "yd2"};
-    const char *jx = js_find(answer.c_str(), dx[k]), *jy = js_find(answer.c_str(), dy[k]);
+    const char *jx = js_find(session.ask.answer.c_str(), dx[k]), *jy = js_find(session.ask.answer.c_str(), dy[k]);
     if (!jx || !jy) {
-        *x = get_int(answer.c_str(), px[k], 0);
-        *y = get_int(answer.c_str(), py[k], 0);
+        *x = get_int(session.ask.answer.c_str(), px[k], 0);
+        *y = get_int(session.ask.answer.c_str(), py[k], 0);
     } else if (win == WIN_AUTOX) {
-        *x = data_to_pixel(get_num(answer.c_str(), dx[k], 0), s.autox_state->axes().xmin, s.autox_state->axes().xmax, s.autox_state->bifur.x0, s.autox_state->bifur.x0 + s.autox_state->bifur.wid);
-        *y = data_to_pixel(get_num(answer.c_str(), dy[k], 0), s.autox_state->axes().ymin, s.autox_state->axes().ymax, s.autox_state->bifur.y0 + s.autox_state->bifur.hgt, s.autox_state->bifur.y0);
+        *x = data_to_pixel(get_num(session.ask.answer.c_str(), dx[k], 0), s.autox_state->axes().xmin, s.autox_state->axes().xmax, s.autox_state->bifur.x0, s.autox_state->bifur.x0 + s.autox_state->bifur.wid);
+        *y = data_to_pixel(get_num(session.ask.answer.c_str(), dy[k], 0), s.autox_state->axes().ymin, s.autox_state->axes().ymax, s.autox_state->bifur.y0 + s.autox_state->bifur.hgt, s.autox_state->bifur.y0);
     } else {
         get_draw_area(s);
-        *x = data_to_pixel(get_num(answer.c_str(), dx[k], 0), s.plot_windows->current->xlo, s.plot_windows->current->xhi, s.drawing->d_left, s.drawing->d_right);
-        *y = data_to_pixel(get_num(answer.c_str(), dy[k], 0), s.plot_windows->current->ylo, s.plot_windows->current->yhi, s.drawing->d_bottom, s.drawing->d_top);
+        *x = data_to_pixel(get_num(session.ask.answer.c_str(), dx[k], 0), s.plot_windows->current->xlo, s.plot_windows->current->xhi, s.drawing->d_left, s.drawing->d_right);
+        *y = data_to_pixel(get_num(session.ask.answer.c_str(), dy[k], 0), s.plot_windows->current->ylo, s.plot_windows->current->yhi, s.drawing->d_bottom, s.drawing->d_top);
     }
 }
 
@@ -477,7 +471,7 @@ int j_check_abort(void)
     xpp::Session &s = client();
     player_controls(s);
     char *line;
-    static double last;
+    double &last = session.abort_poll_last;
     /* let the client see the picture grow, a few frames a second */
     if (xpp::every(last, xpp::INPUT_POLL_SECONDS)) {
         flush_pending();
@@ -503,7 +497,7 @@ int j_progress_begin(void) { return 100; }
 
 void j_progress(std::int64_t nit, std::int64_t icount, int)
 {
-    static double last;
+    double &last = session.progress_last;
     std::string b;
     if (!xpp::every(last, xpp::PROGRESS_SECONDS)) return;
     buf_format(b, "{},\"n\":{:d},\"of\":{:d}}}", xpp::events::open(xpp::events::JOB_PROGRESS), icount, nit);

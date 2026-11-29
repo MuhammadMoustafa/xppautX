@@ -312,7 +312,7 @@ void send_data(xpp::Session &s)
 
 void j_data_changed(int)
 {
-    plot_data_changed();
+    plot_data_changed(session.plot);
     session.state_dirty = 1;
     session.data_dirty = 1;
     aplot_changed();
@@ -338,15 +338,15 @@ void apply_subscriptions(xpp::Session &s)
 {
     const auto on = [](std::string_view name) { return session.subscribed[stream_index(name)]; };
     const bool f32 = session.subscribed_f32;
-    plot_data_subscribe(on(xpp::events::PLOT_SERIES), on(xpp::events::PLOT_SHOWN), f32);
-    phase_data_subscribe(on(xpp::events::NULLCLINE_CURVES), on(xpp::events::DIRECTION_FIELD_FIELD), f32);
-    marks_data_subscribe(on(xpp::events::PLOT_MARKS), f32);
-    ani_data_subscribe(s, on(xpp::events::ANIMATION_FRAME));
+    plot_data_subscribe(session.plot, on(xpp::events::PLOT_SERIES), on(xpp::events::PLOT_SHOWN), f32);
+    phase_data_subscribe(session.phase, on(xpp::events::NULLCLINE_CURVES), on(xpp::events::DIRECTION_FIELD_FIELD), f32);
+    marks_data_subscribe(session.marks, on(xpp::events::PLOT_MARKS), f32);
+    ani_data_subscribe(session.ani, s, on(xpp::events::ANIMATION_FRAME));
     autox_data_subscribe(on(xpp::events::AUTOX_INFO));
     autox_view_subscribe(on(xpp::events::AUTOX_INFO));
     autox_settings_subscribe(s, on(xpp::events::AUTOX_OPTIONS));
     autox_script_subscribe(on(xpp::events::AUTOX_SCRIPT_RUNS));
-    numerics_settings_subscribe(s, on(xpp::events::RUN_NUMERICS));
+    session.numerics.subscribe(on(xpp::events::RUN_NUMERICS), s);
     session.windows.subscribe(on(xpp::events::WINDOW_LIST), s);
     if (on(xpp::events::RECORDING_PLAYER)) player_data();
 }

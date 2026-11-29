@@ -100,11 +100,13 @@ TEST_CASE("test_headless_graphs")
     CHECK(eqs.empty());
     check_time_first_model();
     // A subscribed transport can clear a new window before sending its first record.
-    xpp::phase_data_init([](std::string_view) {});
+    xpp::PhaseClient phase;
+    phase.emit_line = [](std::string_view) {};
     xpp::Session &fresh=xpp::client_session();
+    fresh.client.phase = &phase;
     for(int i=0;i<25;i++)xpp::create_a_pop(fresh);
     xpp::phase_data_cleared(fresh,fresh.plot_windows->active);
-    xpp::phase_data_subscribe(1,1,0);
+    xpp::phase_data_subscribe(phase,1,1,0);
     xpp::phase_data_update(fresh);
     CHECK(fresh.phase_shown->windows.size()==fresh.plot_windows->graph.size());
     TEST_REPORT("headless graphs");

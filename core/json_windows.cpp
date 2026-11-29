@@ -326,16 +326,14 @@ xpp::Result<> j_movie_make_anigif(xpp::Session &s, std::string_view file)
 
 namespace {
 
-int aplot_dirty; /* the data behind an array plot changed */
-
 void send_aplot(xpp::Session &s, const char *tag)
 {
     std::string b;
     int num, i, j, nx, ny, nrows = s.data->view.maxrow;
     APLOT *ap = &s.array_plot->plot;
     std::vector<float> vals;
-    int f32 = plot_data_want_f32();
-    aplot_dirty = 0;
+    int f32 = plot_data_want_f32(session.plot);
+    session.aplot_dirty = 0;
     if (!ap->alive) return;
     const std::string sroot = get_root(ap->name, &num);
     b += xpp::events::open(xpp::events::ARRAY_PLOT_SHOWN);
@@ -382,13 +380,13 @@ void send_aplot(xpp::Session &s, const char *tag)
 
 } // namespace
 
-void aplot_changed(void) { aplot_dirty = 1; }
+void aplot_changed(void) { session.aplot_dirty = 1; }
 
 /* an auto-redrawn array plot shows the data that changed */
 void aplot_update(xpp::Session &s)
 {
-    if (aplot_dirty && s.array_plot->plot.alive && s.array_plot->auto_redraw == 1) send_aplot(s, NULL);
-    aplot_dirty = 0;
+    if (session.aplot_dirty && s.array_plot->plot.alive && s.array_plot->auto_redraw == 1) send_aplot(s, NULL);
+    session.aplot_dirty = 0;
 }
 
 void j_aplot_make(xpp::Session &s, std::string_view name)

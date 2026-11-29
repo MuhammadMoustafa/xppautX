@@ -3,7 +3,7 @@
 /* A data event a client asked for (`{"cmd":"data"}`) that carries a
    whole set of values and is sent again only when they changed: autoX's
    options (autox_options.cpp) and the main numerics
-   (numerics_options.cpp). The front end gives the line's sink once
+   (numerics_options.cpp, whose line the front end's ProtocolSession sends). The front end gives the line's sink once
    (init); subscribe() says whether the client wants it and sends it at
    once whatever it holds (want(), at the next update); update() sends it
    when its text changed. The
