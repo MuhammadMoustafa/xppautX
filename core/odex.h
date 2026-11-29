@@ -17,7 +17,9 @@
      parentheses .odex's precedence needs and no others, and as the
      expression engine's text (engine_text), which the builder compiles;
    - odex_convert.cpp: xppautX --convert, a loaded .ode's Model written as
-     .odex.
+     .odex;
+   - odex_check.cpp: xppautX --check (the findings as a JSON object the front
+     end prints) and the findings' log lines.
 
    The expression tree is .odex's own: an operator is the word or symbol
    .odex spells it with ("and", "mod", "!=", ...). */
@@ -389,8 +391,14 @@ xpp::Result<std::string> convert_text(xpp::FileSystem &fs, const xpp::ModelLoade
                                      std::vector<std::string> *outside_paths = nullptr,
                                      DeclinedRename declined = DeclinedRename::refuse,
                                      const xpp::LoadServices *services = nullptr);
-/* Read and validate in memory; one JSON object on stdout, no files or window. */
-int check_file(xpp::FileSystem &fs, const xpp::ModelLoader &loader, const std::string &file, const xpp::LoadServices &services);
+/* What --check reports: its findings as one JSON object (newline ended), which the front end prints, and the exit status
+   (0 clean, 1 a warning, 2 an error). */
+struct CheckReport {
+  std::string json;
+  int status = 0;
+};
+/* Read and validate in memory (odex_check.cpp); no files, no window, nothing printed. */
+CheckReport check_file(xpp::FileSystem &fs, const xpp::ModelLoader &loader, const std::string &file, const xpp::LoadServices &services);
 /* The opening/convert command displays findings once through its existing log route. */
 void show_diagnostics(const std::vector<Diagnostic> &diagnostics);
 /* xppautX --convert [--yes] model.ode: the model loaded, written as

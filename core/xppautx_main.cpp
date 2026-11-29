@@ -271,6 +271,12 @@ static void run_session(void)
     xpp::json_ui_loop();
 }
 
+/* the one stdout write of a command's text: --options-schema's JSON and --check's findings */
+static void print_text(const std::string &text)
+{
+    printf("%s", text.c_str());
+}
+
 int main(int argc, char **argv)
 {
     /* Windows: xppautX links -mwindows (no console from Explorer or a file
@@ -312,7 +318,7 @@ int main(int argc, char **argv)
         /* the JSON Schema of a .odex's options block, from the option table (docs/odex.md) */
         xpp::Model model; /* no model: the schema gives the defaults a session with none has */
         const xpp::Session fresh(model);
-        printf("%s", xpp::option_schema(fresh).c_str());
+        print_text(xpp::option_schema(fresh));
         return 0;
     }
     if (cl.help) {
@@ -321,7 +327,9 @@ int main(int argc, char **argv)
     }
     if (cl.check && !cl.convert && !cl.model_file.empty() && cl.load_options == 0) {
         xpp::batch_options.check = true;
-        return xpp::odex::check_file(startup.files, xpp::program_loader, cl.model_file, xpp::settings::load_services(startup.files, &startup.read));
+        const xpp::odex::CheckReport report = xpp::odex::check_file(startup.files, xpp::program_loader, cl.model_file, xpp::settings::load_services(startup.files, &startup.read));
+        print_text(report.json);
+        return report.status;
     }
     if (cl.check) {
         xpp::log(XPP_LOG_ERROR, "usage: xppautX --check model.ode (or model.odex)\n");
