@@ -5,6 +5,7 @@
 import {spawn, spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 
@@ -307,6 +308,130 @@ export async function waitForExit(proc, timeoutMs = EXIT_TIMEOUT_MS) {
   });
 }
 
+/* ---- what a run starts (W891) ---------------------------------------------
+   Every process a check starts (Chrome, xppautX in browser mode) is spawned as the leader of its
+   own process group (its tree on Windows, by taskkill) and recorded in this run's record file,
+   build's sibling in the temp folder: xppweb2-run-<pid>.json, with the run's profile. Every exit
+   of the run stops them and removes the profile through cleanupRun(): the end of a check, an
+   exception, process.exit, SIGINT, SIGTERM, SIGHUP. A SIGKILL of this process cannot be caught;
+   the next run's cleanStaleRuns() stops what a dead run left, by its record. */
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+const runRecord = path.join(os.tmpdir(), `xppweb2-run-${process.pid}.json`);
+const owned = []; /* {proc, name, marker}: the processes this run started and has not stopped */
+let runProfile = null; /* the Chrome profile folder this run made */
+let recording = false; /* the record file exists: saveRecord() keeps it current */
+let hooked = false;
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+/* a process that is still the program a record names (the PID may have been reused): on Windows its image
+   name in tasklist; elsewhere its command line must hold the marker (the browser's own profile argument, or
+   xppautX's name, which Chrome's launcher path does not always show) */
+function isProgram(pid, name, marker) {
+  if (win) {
+    const r = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], {encoding: 'utf8'});
+    return r.status === 0 && r.stdout.toLowerCase().includes(name.toLowerCase());
+  }
+  const r = spawnSync('ps', ['-o', 'args=', '-p', String(pid)], {encoding: 'utf8'});
+  return r.status === 0 && r.stdout.includes(marker);
+}
+
+/* kills a process group by its leader's PID (a tree by taskkill on Windows); an exited group is no error */
+function killGroup(pid) {
+  if (win) { spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], {stdio: 'ignore'}); return; }
+  try { process.kill(-pid, 'SIGKILL'); } catch (e) { /* the group is gone */ }
+}
+
+function saveRecord() {
+  if (!recording) return;
+  fs.writeFileSync(runRecord, JSON.stringify({owner: process.pid, profile: runProfile,
+    groups: owned.map(o => ({pid: o.proc.pid, name: o.name, marker: o.marker}))}) + '\n');
+}
+
+function hookExit() {
+  if (hooked) return;
+  hooked = true;
+  process.on('exit', () => cleanupRun());
+  for (const sig of SIGNALS) {
+    process.on(sig, () => {
+      cleanupRun();
+      for (const s of SIGNALS) process.removeAllListeners(s);
+      process.kill(process.pid, sig); /* the default action again, so the exit status says the signal */
+    });
+  }
+}
+
+function trackRun(proc, name, marker = name) {
+  hookExit();
+  owned.push({proc, name, marker});
+  recording = true;
+  saveRecord();
+}
+
+/* stops one process this run started, and its group, and forgets it */
+function stopProcess(proc) {
+  const i = owned.findIndex(o => o.proc === proc);
+  if (i >= 0) owned.splice(i, 1);
+  killGroup(proc.pid);
+  saveRecord();
+}
+
+/* The one cleanup of a run: every process it started (and its group) is stopped, its profile is
+   removed, and its record goes once the profile is gone. Sync and idempotent: every exit path
+   calls it; returns false while the profile is still locked (Windows), so the caller retries. */
+export function cleanupRun() {
+  for (const o of owned.splice(0)) killGroup(o.proc.pid);
+  let gone = true;
+  if (runProfile) {
+    try { fs.rmSync(runProfile, {recursive: true, force: true, maxRetries: 5}); runProfile = null; }
+    catch (e) { gone = false; }
+  }
+  if (!gone) { saveRecord(); return false; }
+  recording = false;
+  try { fs.rmSync(runRecord, {force: true}); } catch (e) { /* best effort */ }
+  return true;
+}
+
+function isOwnProfile(p, tmp) {
+  return typeof p === 'string' && path.dirname(p) === tmp && path.basename(p).startsWith('xppweb2-profile-');
+}
+
+/* Stops what a dead run left (W891, the way W142 clears its download folders): a record whose
+   owner PID is not running has its processes stopped (each verified as the program it recorded)
+   and its profile removed. A profile with no record and an hour old goes too (W105). */
+export function cleanStaleRuns() {
+  const tmp = os.tmpdir();
+  let names = [];
+  try { names = fs.readdirSync(tmp); } catch (e) { return; } /* tmpdir may not be readable */
+  for (const name of names) {
+    const m = /^xppweb2-run-(\d+)\.json$/.exec(name);
+    if (!m || Number(m[1]) === process.pid || alive(Number(m[1]))) continue;
+    const file = path.join(tmp, name);
+    let rec = {};
+    try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { /* unreadable: nothing recorded to stop */ }
+    for (const g of Array.isArray(rec.groups) ? rec.groups : []) {
+      if (Number.isInteger(g.pid) && g.pid > 0 && typeof g.name === 'string' && typeof g.marker === 'string'
+        && isProgram(g.pid, g.name, g.marker)) killGroup(g.pid);
+    }
+    let gone = true;
+    if (isOwnProfile(rec.profile, tmp)) {
+      try { fs.rmSync(rec.profile, {recursive: true, force: true, maxRetries: 5}); } catch (e) { gone = false; }
+    }
+    if (gone) { try { fs.rmSync(file, {force: true}); } catch (e) { /* best effort */ } }
+  }
+  const oneHourMs = 60 * 60 * 1000;
+  for (const name of names) {
+    if (!name.startsWith('xppweb2-profile-')) continue;
+    const full = path.join(tmp, name);
+    try {
+      const st = fs.statSync(full);
+      if (st.isDirectory() && Date.now() - st.mtimeMs > oneHourMs) fs.rmSync(full, {recursive: true, force: true});
+    } catch (e) { /* in use or already removed */ }
+  }
+}
+
 /* Set up downloads folder for this run: build/web2check-downloads/<pid>.
    Removes stale sibling folders whose pid is not running. */
 function setupDownloadsFolder() {
@@ -318,16 +443,12 @@ function setupDownloadsFolder() {
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const pid = Number(entry.name);
-    if (!Number.isNaN(pid)) {
+    if (!Number.isNaN(pid) && !alive(pid)) {
+      /* process does not exist, remove the folder */
       try {
-        process.kill(pid, 0); /* check if process exists without sending signal */
-      } catch (e) {
-        /* process does not exist, remove the folder */
-        try {
-          fs.rmSync(path.join(base, entry.name), {recursive: true, force: true, maxRetries: 5});
-        } catch (rmErr) {
-          /* best effort, ignore if removal fails */
-        }
+        fs.rmSync(path.join(base, entry.name), {recursive: true, force: true, maxRetries: 5});
+      } catch (rmErr) {
+        /* best effort, ignore if removal fails */
       }
     }
   }
@@ -339,7 +460,9 @@ function setupDownloadsFolder() {
 }
 
 export async function startBrowser(browser, profile) {
+  cleanStaleRuns();
   const downloads = setupDownloadsFolder();
+  runProfile = profile;
 
   const proc = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', '--mute-audio',
@@ -351,7 +474,8 @@ export async function startBrowser(browser, profile) {
        processes (access denied) and Chrome exits: the outer one confines it instead (W168) */
     ...(process.env.XPP_CHECK_NO_BROWSER_SANDBOX === '1' ? ['--no-sandbox'] : []),
     'about:blank'],
-  {stdio: ['ignore', 'ignore', 'pipe']});
+  {stdio: ['ignore', 'ignore', 'pipe'], detached: !win});
+  trackRun(proc, path.basename(browser), `--user-data-dir=${profile}`);
   /* the browser's stderr for its whole life (the tail: STDERR_KEPT bytes) and how it ended: a
      failure names the exit code or signal and what Chrome said (W158) */
   let text = '', ended = null;
@@ -368,10 +492,10 @@ export async function startBrowser(browser, profile) {
     proc.stderr.on('data', look);
     proc.on('exit', () => { clearTimeout(timer); reject(new Error(`browser ${browser} exited before it started: ${state()}`)); });
     proc.on('error', e => { clearTimeout(timer); reject(new Error(`browser ${browser} could not be run: ${e.message}`)); });
-  }).catch(e => { proc.kill(); throw e; });
+  }).catch(e => { stopProcess(proc); throw e; });
   const port = new URL(wsUrl).port;
   const page = await waitFor(() => devtoolsPage(port), startMs);
-  if (!page) { proc.kill(); throw new Error(`browser ${browser} has no page: ${state()}`); }
+  if (!page) { stopProcess(proc); throw new Error(`browser ${browser} has no page: ${state()}`); }
   const cdp = await connectPage(page);
   cdp.browserState = state;
   /* the events Cdp.report() tells a failure with; not Network, which would send every SSE
@@ -410,7 +534,8 @@ function configEnv(dir) {
    resolves with the process and the address it printed */
 export function startServer(bin, dir, args) {
   const proc = spawn(bin, ['--browser', '--no-open', '--port', '0', ...args],
-    {cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: configEnv(dir)});
+    {cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: configEnv(dir), detached: !win});
+  trackRun(proc, path.basename(bin));
   return new Promise((resolve, reject) => {
     let text = '';
     const look = d => {
@@ -437,6 +562,7 @@ export async function startWebView2(bin, dir, args) {
   });
   const proc = spawn(bin, [...args, '--port', '0'], {cwd: dir, stdio: ['ignore', 'pipe', 'pipe'],
     env: {...configEnv(dir), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`}});
+  trackRun(proc, path.basename(bin));
   let diagnostic = '';
   proc.stdout.on('data', d => { diagnostic = (diagnostic + d).slice(-STDERR_KEPT); });
   proc.stderr.on('data', d => { diagnostic = (diagnostic + d).slice(-STDERR_KEPT); });
@@ -454,7 +580,7 @@ export async function startWebView2(bin, dir, args) {
     const cdp = await connectPage(page);
     return {proc, url: page.url, cdp};
   } catch (e) {
-    proc.kill(); // only the process this function started
+    stopProcess(proc); // only the process this function started
     await waitForExit(proc);
     throw e;
   }
@@ -467,18 +593,18 @@ export async function startWebView2(bin, dir, args) {
    itself fails (a wedged server). */
 export function stopServer(server, timeoutMs = 2000) {
   return new Promise(resolve => {
-    if (server.proc.exitCode !== null) { resolve(); return; }
-    const done = () => { server.proc.off('exit', done); clearTimeout(timer); resolve(); };
+    if (server.proc.exitCode !== null) { stopProcess(server.proc); resolve(); return; }
+    const done = () => { server.proc.off('exit', done); clearTimeout(timer); stopProcess(server.proc); resolve(); };
     server.proc.on('exit', done);
-    const timer = setTimeout(() => { if (server.proc.exitCode === null) server.proc.kill(); }, timeoutMs);
+    const timer = setTimeout(() => { if (server.proc.exitCode === null) stopProcess(server.proc); }, timeoutMs);
     try {
       const u = new URL(server.url);
       const req = http.request({host: u.hostname, port: u.port, path: '/cmd' + u.search, method: 'POST',
         headers: {'Content-Type': 'application/json'}}, res => res.resume());
-      req.on('error', () => { if (server.proc.exitCode === null) server.proc.kill(); });
+      req.on('error', () => { if (server.proc.exitCode === null) stopProcess(server.proc); });
       req.end(JSON.stringify({cmd: 'session.quit', save: false}));
     } catch {
-      if (server.proc.exitCode === null) server.proc.kill();
+      if (server.proc.exitCode === null) stopProcess(server.proc);
     }
   });
 }

@@ -94,7 +94,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createDriver, ACTIVE, DV} from './pagedriver.mjs';
-import {devtoolsPages, findBrowser, installPerfObserver, navigatePage, popupPage, waitFor, waitForAppPage, waitForExit, startBrowser, startServer, startWebView2, stopServer} from './cdp.mjs';
+import {cleanupRun, devtoolsPages, findBrowser, installPerfObserver, navigatePage, popupPage, waitFor, waitForAppPage, waitForExit, startBrowser, startServer, startWebView2, stopServer} from './cdp.mjs';
 
 const top = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const opt = {bin: `xppautX${process.platform === 'win32' ? '.exe' : ''}`};
@@ -9065,29 +9065,6 @@ async function panelsCheck() {
 }
 
 
-/* Remove stale Chrome profiles older than an hour (W105) */
-function cleanStaleProfiles() {
-  const tmpDir = os.tmpdir();
-  const now = Date.now();
-  const oneHourMs = 60 * 60 * 1000;
-  try {
-    for (const entry of fs.readdirSync(tmpDir, {withFileTypes: true})) {
-      if (!entry.isDirectory() || !entry.name.startsWith('xppweb2-profile-')) continue;
-      try {
-        const fullPath = path.join(tmpDir, entry.name);
-        const stats = fs.statSync(fullPath);
-        if (now - stats.mtimeMs > oneHourMs) {
-          fs.rmSync(fullPath, {recursive: true, force: true});
-        }
-      } catch (e) {
-        /* ignore: profile may be in use or already removed */
-      }
-    }
-  } catch (e) {
-    /* ignore: tmpdir may not exist or not readable */
-  }
-}
-
 async function main() {
   if (opt.webview2) {
     if (process.platform !== 'win32') throw new Error('--webview2 requires Windows');
@@ -9101,8 +9078,6 @@ async function main() {
     process.exit(0);
   }
   if (!fs.existsSync(bin)) throw new Error(`no ${bin}: build xppautX first`);
-
-  cleanStaleProfiles();
 
   const want = outputDat(), wantLive = outputDat(LIVE);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'xppweb2-profile-'));
@@ -9276,19 +9251,13 @@ async function main() {
     const unknown = (opt.only ? opt.only.split(',') : []).filter(name => !asked.has(name));
     check('--only names sections that exist', !unknown.length, `no section ${unknown.join(', ')}; the sections are ${[...asked].join(', ')}`);
   } finally {
-    b?.proc.kill();
+    /* W891: the run's processes and its profile, through cleanupRun (the exit paths call it too); a profile
+       still locked after Chrome is killed (Windows) is retried until it goes */
+    cleanupRun();
     if (b) await b.waitForExit();
-
     if (b) await b.cleanup();
-    /* Remove profile with retries (W105): after closing, wait for the Chrome
-       process to exit, then remove the profile with retries to handle Windows
-       file locking delays */
-    let lastError;
-    const removed = await waitFor(() => {
-      try { fs.rmSync(profile, {recursive: true, force: true}); return true; }
-      catch (e) { lastError = e; return false; }
-    });
-    if (!removed) throw new Error(`removing browser profile ${profile}: ${lastError.message}`);
+    const removed = await waitFor(() => cleanupRun());
+    if (!removed) throw new Error(`removing browser profile ${profile}: it stays locked`);
   }
   console.log(`web2 checks: ${failures ? `${failures} failed` : 'all passed'}`
     + (flaky ? `, ${flaky} FLAKY (passed only after a section rerun)` : ''));
