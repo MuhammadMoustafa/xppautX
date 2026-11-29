@@ -48,6 +48,18 @@ class Stops(unittest.TestCase):
         self.assertTrue(gone(child), 'the program outlived the check that started it')
         self.assertEqual(os.listdir(self.dir), [], 'the run left its record behind')
 
+    @unittest.skipIf(checkrun.WINDOWS, 'SIGTERM is not a signal Windows delivers to a process')
+    def test_sigterm_removes_the_folders_the_check_made(self):
+        # a scratch folder made through own_folder goes with the check, after its program is stopped
+        folder = tempfile.mkdtemp(prefix='checkrun-folder', dir=self.dir)
+        parent = subprocess.Popen([sys.executable, '-c', parent_script(self.dir, 'time.sleep(600)').replace(
+            'import checkrun;', 'import checkrun; checkrun.own_folder(%r);' % folder)], stdout=subprocess.PIPE, text=True)
+        child = int(parent.stdout.readline())
+        parent.send_signal(signal.SIGTERM)
+        parent.wait(timeout=SAFETY_SECONDS)
+        self.assertTrue(gone(child))
+        self.assertFalse(os.path.exists(folder), 'the check left its folder behind')
+
     def test_a_dead_checks_program_is_stopped_by_the_next_run(self):
         dead = subprocess.Popen([sys.executable, '-c', 'pass'])
         dead.wait()

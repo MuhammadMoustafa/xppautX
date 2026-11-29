@@ -12,7 +12,7 @@ its group is killed. Nothing is ever stopped by name.
     proc = checkrun.launch([binary, '--server', model], cwd=run, stdin=PIPE, ...)   # a subprocess.Popen
     checkrun.stop(proc)                                                              # kill its group, wait, forget
 """
-import atexit, json, os, signal, subprocess, sys, tempfile, threading
+import atexit, json, os, shutil, signal, subprocess, sys, tempfile, threading
 
 RECORD_PREFIX = 'xppcheck-run-'
 RECORD_DIR = tempfile.gettempdir()  # a test points this elsewhere
@@ -21,6 +21,7 @@ WINDOWS = sys.platform == 'win32'
 STOP_SIGNALS = [getattr(signal, name) for name in ('SIGTERM', 'SIGHUP') if hasattr(signal, name)]  # SIGINT is KeyboardInterrupt already
 
 owned = []  # Popen objects this check started and has not stopped
+folders = []  # scratch folders the check made that go with it (own_folder)
 hooked = False
 swept = False
 
@@ -78,8 +79,8 @@ def save():
         f.write(body)
 
 
-def launch(argv, **kwargs):
-    """subprocess.Popen(argv, **kwargs) as the leader of its own process group, recorded until stop()"""
+def _install():
+    """once per check: the exit hooks, and the sweep of what a dead check left"""
     global hooked, swept
     if not hooked:
         hooked = True
@@ -90,6 +91,17 @@ def launch(argv, **kwargs):
     if not swept:
         swept = True
         clean_stale()
+
+
+def own_folder(path):
+    """a scratch folder this check made: removed by cleanup(), after the programs it started are stopped"""
+    _install()
+    folders.append(path)
+
+
+def launch(argv, **kwargs):
+    """subprocess.Popen(argv, **kwargs) as the leader of its own process group, recorded until stop()"""
+    _install()
     if WINDOWS:
         kwargs['creationflags'] = kwargs.get('creationflags', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
     else:
@@ -105,6 +117,11 @@ def stop(proc):
     if proc.poll() is None:
         kill_group(proc.pid)
     proc.wait()
+    if proc.stdin is not None:  # a write still buffered for the killed program is dropped here, not at exit
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
     if proc in owned:
         owned.remove(proc)
     save()
@@ -115,6 +132,9 @@ def cleanup():
     for proc in list(owned):
         stop(proc)
     save()
+    for path in folders:
+        shutil.rmtree(path, ignore_errors=True)
+    folders.clear()
 
 
 def _on_signal(sig, frame):

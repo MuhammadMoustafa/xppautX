@@ -103,6 +103,7 @@ def launch_server(extra_env=None, ode=None, log=None, extra_args=None, no_model=
     once the model is copied and before the program starts (W791: a model folder's .xppautx)."""
     ode = ode or args.ode
     run_dir = tempfile.mkdtemp(prefix='xppserver')
+    checkrun.own_folder(run_dir)
     copy_model(ode, run_dir)
     if prepare:
         prepare(run_dir)
@@ -196,7 +197,8 @@ def check_diagram_subscription():
 
 
 def stop_server(p, r, snd):
-    snd(cmd='session.quit', save=False)
+    if p.poll() is None:  # a program a signal already stopped (checkrun, W901) takes no quit
+        snd(cmd='session.quit', save=False)
     try:
         p.wait(timeout=5 * SLOW)
     except subprocess.TimeoutExpired:

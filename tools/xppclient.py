@@ -240,6 +240,8 @@ class Server(Client):
         super().__init__(ode, binary=binary, scratch=True, cwd=run, env=env, extra_args=extra_args, parse_float=parse_float,
                          parse_int=parse_int, drain=drain_stderr, launch=checkrun.launch)
         self.run = self.cwd
+        if self.owns_cwd:
+            checkrun.own_folder(self.cwd)  # a signal leaves no scratch copy of the model behind (W901)
 
     def autox_dirs(self):
         """autoX's scratch directories of this process (xpp::files::make_temp_dir): in the model folder's .xppautx/tmp (W791)"""
