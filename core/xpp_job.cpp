@@ -58,12 +58,6 @@ constexpr int step_throttles = 4;
 int step_uses;   /* every() calls left that take step_now (report_rows sets it) */
 double step_now; /* the first of them reads it */
 
-double clock_now()
-{
-    using seconds_d = std::chrono::duration<double>;
-    return seconds_d(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-
 void stop_reached()
 {
     stop = Stop::none;
@@ -255,17 +249,23 @@ void resume(unsigned long seq)
 
 namespace xpp {
 
+double steady_seconds()
+{
+    using seconds_d = std::chrono::duration<double>;
+    return seconds_d(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 bool every(double &last, double seconds)
 {
     static const bool always = std::getenv("XPP_NO_THROTTLE") != nullptr; /* a check's hook (xpp_job.h) */
     if (always) return true;
     double now;
     if (step_uses > 0) {
-        if (step_uses == step_throttles) step_now = clock_now();
+        if (step_uses == step_throttles) step_now = steady_seconds();
         step_uses--;
         now = step_now;
     } else {
-        now = clock_now();
+        now = steady_seconds();
     }
     if (now - last < seconds) return false;
     last = now;

@@ -570,6 +570,7 @@ void apply_set(xpp::Session &s, const char *line)
    them) while it runs, not after */
 void j_live_state(xpp::Session &s, const double *values, double time)
 {
+    if (session.silent) return; /* --silent: no client receives the state, so none is built or timed */
     if (!xpp::every(session.live_state_last, xpp::INPUT_POLL_SECONDS)) return;
     std::string b;
     b += xpp::events::open(xpp::events::JOB_LIVE_STATE);

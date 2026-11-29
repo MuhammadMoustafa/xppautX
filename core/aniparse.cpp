@@ -13,9 +13,9 @@
 #include "xpp_lines.h"
 #include "xpp_fs.h"
 #include "many_pops.h"
+#include "xpp_job.h"
 #include <array>
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
@@ -143,12 +143,6 @@ void do_grab_tasks(xpp::Session &s, int which);
 void draw_grab_points(xpp::Session &s);
 
 /*************************  NEW ANIMaTION STUFF ***********************/
-
-/* seconds, for the mouse's speeds (only differences are used) */
-double get_current_time(void)
-{
-    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
 
 /**************   DRAWING ROUTINES   *******************/
 
@@ -1488,7 +1482,7 @@ void update_ani_motion_stuff(xpp::Session &s, double x, double y)
 {
     double dt;
     s.animation->motion.t2 = s.animation->motion.t1;
-    s.animation->motion.t1 = get_current_time();
+    s.animation->motion.t1 = xpp::steady_seconds();
     s.animation->motion.ox = s.animation->motion.x;
     s.animation->motion.oy = s.animation->motion.y;
     s.animation->motion.x = x;
@@ -1708,7 +1702,7 @@ int run_now_grab(const xpp::Session &s)
 void ani_grab_mouse(xpp::Session &s, int flag, double x, double y)
 {
     if (flag == 1) {
-        s.animation->motion.t1 = get_current_time();
+        s.animation->motion.t1 = xpp::steady_seconds();
         s.animation->motion.x = x;
         s.animation->motion.y = y;
         s.animation->who_was_grabbed = search_for_grab(s, s.animation->motion.x, s.animation->motion.y);

@@ -57,10 +57,12 @@ namespace {
 template <class Step>
 int fixed_steps(xpp::RunParts &s, double *y, int nt, int neq, double *tim, int *istart, double dt, Step step)
 {
-  const std::function<void(double)> f=step;
+  /* the flags' callable is built once per call, and only for a model with flags: a plain run allocates nothing */
+  const bool flagged=s.model().flag_count()!=0;
+  const std::function<void(double)> f=flagged?std::function<void(double)>(step):std::function<void(double)>{};
   for(int i=0;i<nt;i++){
-    if(s.model().flag_count()==0)step(dt);
-    else one_flag_steps(s,y,neq,tim,istart,dt,f);
+    if(flagged)one_flag_steps(s,y,neq,tim,istart,dt,f);
+    else step(dt);
     stor_delay(s,y);
     if(s.parser.step_error||xpp::job::cancelled())break;
   }

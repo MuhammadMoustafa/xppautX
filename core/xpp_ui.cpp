@@ -491,7 +491,8 @@ int my_abort(void)
     int ch;
     if (xpp::job::cancelled()) return 27;
     if (int key = xpp::job::take_key()) return key; /* a replayed / (xpp_job.h) */
-    if (!xpp::job::poll_due()) return KEY_NONE;
+    /* a headless run (--silent) has no front end to answer the poll: no clock is read for it */
+    if (!program.interactive || !xpp::job::poll_due()) return KEY_NONE;
     ch = ui.check_abort();
     if (ch == ESC) xpp::job::cancel_current();
     return ch;

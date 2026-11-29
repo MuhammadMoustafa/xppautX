@@ -222,6 +222,8 @@ namespace xpp {
 inline constexpr double INPUT_POLL_SECONDS = 0.05; /* Keep cancellation and question input responsive without busy polling. */
 inline constexpr double PROGRESS_SECONDS = 0.1; /* Bound progress event traffic to ten updates per second. */
 bool every(double &last, double seconds);
+/* the steady clock in seconds (only differences mean anything): what every() reads, and the animation's mouse speeds */
+double steady_seconds();
 
 /* a computation's extent (job::compute_begin/end) as a scope */
 struct Computation {
