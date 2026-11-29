@@ -1530,7 +1530,7 @@ std::vector<std::string> option_values(const OptionRow &row, std::string_view te
 {
   std::vector<std::string> values = option_item_lines(row, text);
   if (option_written_quoted(row))
-    for (std::string &value : values) value = odex::quote_string(value);
+    for (std::string &value : values) value = xpp::quote_text(value);
   return values;
 }
 
@@ -1706,7 +1706,7 @@ std::string sliders_text(const std::vector<XppSlider> &sliders)
     std::string text = "[";
     for (const XppSlider &slider : sliders)
         text += xpp::format("{} {{ name: {}, low: {}, high: {}, step: {} }}", text.size() > 1 ? "," : "",
-                            odex::is_bare_word(slider.var) ? slider.var : odex::quote_string(slider.var), odex::print_number(slider.lo),
+                            odex::is_bare_word(slider.var) ? slider.var : xpp::quote_text(slider.var), odex::print_number(slider.lo),
                             odex::print_number(slider.hi), odex::print_number(slider.step));
     return text + (sliders.empty() ? "]" : " ]");
 }

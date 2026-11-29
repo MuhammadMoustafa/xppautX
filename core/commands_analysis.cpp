@@ -181,19 +181,11 @@ Result<std::string> spectral_density_handler(Session &s, const Command &, const 
     return ResultObject().integer("points", *made).done();
 }
 
-/* the names, blank separated, a fit's list holds */
-std::string joined(const std::vector<std::string> &names)
-{
-    std::string text;
-    for (const std::string &name : names) text += (text.empty() ? "" : " ") + name;
-    return text;
-}
-
 Result<std::string> fit_curve(Session &s, const Command &, const Arguments &args, const Place &)
 {
     FitInfo fit = *s.fit;
-    fit.varlist = joined(args.list<std::string>("variables"));
-    fit.parlist1 = joined(args.list<std::string>("parameters"));
+    fit.varlist = xpp::join_parts(args.list<std::string>("variables"), " ");
+    fit.parlist1 = xpp::join_parts(args.list<std::string>("parameters"), " ");
     fit.parlist2.clear();
     if (args.has("data_columns")) {
         std::string columns;

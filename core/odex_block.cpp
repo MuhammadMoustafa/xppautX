@@ -339,22 +339,8 @@ void Out::entry(std::string_view key)
 
 void Out::quote(std::string_view text)
 {
-    out_ += '"';
-    std::size_t run = 0; /* where the characters not yet copied start: the plain ones go in runs, not one by one */
-    for (std::size_t i = 0; i < text.size(); i++) {
-        const char c = text[i];
-        if (c != '\n' && c != '\r' && c != '"' && c != '\\') continue;
-        out_.append(text.substr(run, i - run));
-        run = i + 1;
-        if (c == '\n' || c == '\r') {
-            if (!bad_) bad_ = "a newline cannot be written in a string";
-            continue;
-        }
-        out_ += '\\';
-        out_ += c;
-    }
-    out_.append(text.substr(run));
-    out_ += '"';
+    if (text.find_first_of("\r\n") != std::string_view::npos && !bad_) bad_ = "a newline cannot be written in a string";
+    out_ += xpp::quote_text(text);
 }
 
 void Out::real(std::string_view key, double v)
@@ -417,19 +403,23 @@ void Out::reals(std::string_view key, std::span<const double> v)
     put("],\n");
 }
 
-void Out::begin(std::string_view key)
+void Out::open_block(std::string_view key, std::string_view bracket)
 {
     entry(key);
-    put("{\n");
+    put(bracket);
     depth_++;
 }
 
-void Out::end()
+void Out::close_block(std::string_view bracket)
 {
     depth_--;
     out_.append(static_cast<std::size_t>(depth_) * 2, ' ');
-    put("},\n");
+    put(bracket);
 }
+
+void Out::begin(std::string_view key) { open_block(key, "{\n"); }
+
+void Out::end() { close_block("},\n"); }
 
 void Out::begin_statement(std::string_view keyword)
 {
@@ -445,19 +435,9 @@ void Out::end_statement()
     put("}\n");
 }
 
-void Out::begin_list(std::string_view key)
-{
-    entry(key);
-    put("[\n");
-    depth_++;
-}
+void Out::begin_list(std::string_view key) { open_block(key, "[\n"); }
 
-void Out::end_list()
-{
-    depth_--;
-    out_.append(static_cast<std::size_t>(depth_) * 2, ' ');
-    put("],\n");
-}
+void Out::end_list() { close_block("],\n"); }
 
 void Out::begin_item()
 {

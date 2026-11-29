@@ -1,5 +1,6 @@
 /* SHA-256 (FIPS 180-4), see xpp_sha256.h. */
 #include "xpp_sha256.h"
+#include "xpp_text.h"
 
 #include <algorithm>
 #include <array>
@@ -85,7 +86,6 @@ void Sha256::update(const void *data, std::size_t n) noexcept
 
 std::string Sha256::hex()
 {
-    static constexpr std::string_view digits = "0123456789abcdef";
     const unsigned long long bits = bytes_ * 8;
     std::array<unsigned char, 72> pad{0x80};
     std::size_t npad = (fill_ < 56 ? 56 : 120) - fill_;
@@ -93,13 +93,9 @@ std::string Sha256::hex()
     const unsigned long long keep = bytes_;
     update(pad.data(), npad + 8);
     bytes_ = keep;
-    std::string out(64, '0');
-    for (int i = 0; i < 32; i++) {
-        unsigned char b = static_cast<unsigned char>(h_[i / 4] >> (24 - 8 * (i % 4)));
-        out[2 * i] = digits[b >> 4];
-        out[2 * i + 1] = digits[b & 15];
-    }
-    return out;
+    std::array<unsigned char, 32> digest{};
+    for (int i = 0; i < 32; i++) digest[i] = static_cast<unsigned char>(h_[i / 4] >> (24 - 8 * (i % 4)));
+    return xpp::hex(digest);
 }
 
 } // namespace xpp

@@ -63,8 +63,8 @@ std::vector<UserButton> read_buttons(odex::Block &file, const LoadServices &serv
 std::string buttons_text(const std::vector<UserButton> &buttons)
 {
   std::string text = "[";
-  for (const UserButton &b : buttons) text += xpp::format("{} {{ label: {}, command: {} }}", text.size() > 1 ? "," : "", odex::quote_string(b.label),
-                                  b.command.contains(' ') ? odex::quote_string(b.command) : b.command);
+  for (const UserButton &b : buttons) text += xpp::format("{} {{ label: {}, command: {} }}", text.size() > 1 ? "," : "", xpp::quote_text(b.label),
+                                  b.command.contains(' ') ? xpp::quote_text(b.command) : b.command);
   return text + (buttons.empty() ? "]" : " ]");
 }
 

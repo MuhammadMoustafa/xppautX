@@ -2,6 +2,7 @@
    formulas, the others the tables of third_party/colormaps), each as a ramp of 256 colors. */
 #include "colormap.h"
 #include "xpp_math.h"
+#include "xpp_text.h"
 #include "../third_party/colormaps/colormaps.h"
 #include <algorithm>
 #include <cctype>
@@ -175,8 +176,7 @@ std::optional<Color> parse_color(std::string_view text)
         return Color{static_cast<std::uint8_t>(value >> 24), static_cast<std::uint8_t>(value >> 16), static_cast<std::uint8_t>(value >> 8),
                      static_cast<std::uint8_t>(value), false};
     }
-    std::string lower(text);
-    std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const std::string lower = xpp::lower_case(std::string(text));
     const auto named = std::ranges::lower_bound(css_colors, lower, {}, &CssColor::name);
     if (named == css_colors.end() || named->name != lower) return std::nullopt;
     return Color{static_cast<std::uint8_t>(named->rgb >> 16), static_cast<std::uint8_t>(named->rgb >> 8), static_cast<std::uint8_t>(named->rgb), 255, false};
@@ -185,16 +185,9 @@ std::optional<Color> parse_color(std::string_view text)
 std::string print_color(const Color &c)
 {
     if (c.foreground) return "foreground";
-    constexpr std::string_view digits = "0123456789abcdef";
     std::string text = "#";
-    for (const std::uint8_t part : {c.r, c.g, c.b}) {
-        text += digits[part >> 4];
-        text += digits[part & 15];
-    }
-    if (c.a != 255) {
-        text += digits[c.a >> 4];
-        text += digits[c.a & 15];
-    }
+    for (const std::uint8_t part : {c.r, c.g, c.b}) xpp::append_hex(text, part);
+    if (c.a != 255) xpp::append_hex(text, c.a);
     return text;
 }
 

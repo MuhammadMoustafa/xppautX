@@ -86,13 +86,6 @@ std::string spell(std::string_view pattern, std::initializer_list<std::string_vi
     return substitute(pattern, values);
 }
 
-std::string joined(const std::vector<std::string> &parts)
-{
-    std::string out;
-    for (std::size_t i = 0; i < parts.size(); ++i) out += (i ? ", " : "") + parts[i];
-    return out;
-}
-
 /* The names a script uses: the model's, each written as the language can (a character a name cannot have becomes `_`), and a
    name the language reserves, or one already given, gets `_` and then a number: del -> del_, del_1, ... The renames are kept for the file's header. */
 class Names {
@@ -271,7 +264,7 @@ private:
     }
     std::string part(std::string_view name) const;
     /* a list of values as the language writes one */
-    std::string array_of(const std::vector<std::string> &items) const { return items.empty() ? std::string(lang_.empty_array) : spell(lang_.array_literal, {joined(items)}); }
+    std::string array_of(const std::vector<std::string> &items) const { return items.empty() ? std::string(lang_.empty_array) : spell(lang_.array_literal, {xpp::join_parts(items, ", ")}); }
 
     const SessionParts &s_;
     const Model &m_;
@@ -471,7 +464,7 @@ std::string Translation::unpack() const
     if (!lang_.unpack_states.empty()) {
         std::vector<std::string> names;
         for (int i = 1; i <= m_.node; ++i) names.push_back(variable_name(i));
-        out = line(1, spell(lang_.unpack_states, {joined(names)}));
+        out = line(1, spell(lang_.unpack_states, {xpp::join_parts(names, ", ")}));
     } else {
         for (const int variable : read_states_) out += line(1, spell(lang_.read_state, {variable_name(variable), std::to_string(variable - 1)}));
     }
@@ -545,7 +538,7 @@ std::string Translation::argument_list(std::size_t function, const std::vector<s
     std::vector<std::string> all = arguments;
     for (const int variable : reads_[function].variables) all.push_back(variable_name(variable));
     if (takes_p(function)) all.push_back("_p");
-    return joined(all);
+    return xpp::join_parts(all, ", ");
 }
 
 Result<std::string> Translation::call(const IrNode &node, Frame &frame, std::size_t depth)
@@ -875,7 +868,7 @@ Result<std::string> Translation::script()
         {"state_limit", n.stop_at_limit ? *number(n.state_limit) : std::string(lang_.number_infinity)},
         {"zero_divisor", *number(expr::ZERO_DIVISOR)},
         {"initial", array_of(initial)},
-        {"columns", joined(columns)},
+        {"columns", xpp::join_parts(columns, ", ")},
         {"parameters", trimmed(parameters)},
         {"derived", trimmed(derived)},
         {"functions", trimmed(functions)},

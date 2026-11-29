@@ -44,10 +44,6 @@ Result<double> autox_settings_num_parse(int i, std::string_view text);
 
 // Bound expanded mark storage from sent files or commands before allocation.
 inline constexpr int autox_file_marks_limit = 65536;
-// XPPAUT's legacy User form starts its first suggested period at 11.
-inline constexpr double autox_initial_mark_period = 11;
-// Its subsequent suggested periods are spaced by 3; extending rows preserves that sequence.
-inline constexpr double autox_mark_period_spacing = 3;
 // XPPAUT's foreign .auto schema always encodes nine rows, even when inactive.
 inline constexpr int autox_foreign_mark_rows = 9;
 

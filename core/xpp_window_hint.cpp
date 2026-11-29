@@ -41,8 +41,6 @@ std::vector<std::string> words(const std::string &s)
     return out;
 }
 
-bool starts_with(const std::string &s, std::string_view p) { return s.compare(0, p.size(), p) == 0; }
-
 /* the command that installs WebKitGTK 4.1 (and GTK 3 with it) on this
    system: its ID first, then what it is like; empty when none is known */
 std::string install_command(std::string_view os_release)
@@ -53,7 +51,7 @@ std::string install_command(std::string_view os_release)
         if (id == "debian" || id == "ubuntu") return "sudo apt install libwebkit2gtk-4.1-0";
         if (id == "fedora" || id == "rhel" || id == "centos") return "sudo dnf install webkit2gtk4.1";
         if (id == "arch") return "sudo pacman -S webkit2gtk-4.1";
-        if (starts_with(id, "opensuse") || id == "suse" || id == "sles")
+        if (id.starts_with("opensuse") || id == "suse" || id == "sles")
             return "sudo zypper install libwebkit2gtk-4_1-0";
     }
     return {};

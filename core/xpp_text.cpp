@@ -76,15 +76,51 @@ void vformat_append(std::string &out, std::string_view fmt, std::format_args arg
     }
 }
 
-namespace {
+std::string join_parts(std::span<const std::string> parts, std::string_view sep, std::string_view last)
+{
+    std::string out;
+    for (std::size_t i = 0; i < parts.size(); i++) {
+        if (i) out += (i + 1 == parts.size() && !last.empty()) ? last : sep;
+        out += parts[i];
+    }
+    return out;
+}
 
-constexpr std::string_view kHex = "0123456789abcdef";
+void append_hex(std::string &out, unsigned char b)
+{
+    constexpr std::string_view digits = "0123456789abcdef";
+    out += digits[b >> 4];
+    out += digits[b & 15];
+}
+
+std::string hex(std::span<const unsigned char> bytes)
+{
+    std::string out;
+    out.reserve(2 * bytes.size());
+    for (const unsigned char b : bytes) append_hex(out, b);
+    return out;
+}
+
+std::string quote_text(std::string_view text)
+{
+    std::string out = "\"";
+    std::size_t run = 0; /* where the characters not yet copied start: the plain ones go in runs, not one by one */
+    for (std::size_t i = 0; i < text.size(); i++) {
+        if (text[i] != '"' && text[i] != '\\') continue;
+        out.append(text.substr(run, i - run));
+        out += '\\';
+        run = i;
+    }
+    out.append(text.substr(run));
+    return out + "\"";
+}
+
+namespace {
 
 void append_u00(std::string &out, unsigned char c)
 {
     out += "\\u00";
-    out += kHex[c >> 4];
-    out += kHex[c & 15];
+    append_hex(out, c);
 }
 
 void append_utf8(std::string &out, unsigned cp)

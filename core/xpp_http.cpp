@@ -11,7 +11,7 @@
    model's folder is served as /files (xpp_files.h: listing, reading, and
    uploads streamed to a temporary file). This file includes no core header
    but those small APIs (xpp_inbox.h, xpp_files.h, xpp_log.h, xpp_io.h,
-   xpp_mem.h) and xpp_http_internal.h, whose primitives (sockets, the log
+   xpp_mem.h, xpp_text.h) and xpp_http_internal.h, whose primitives (sockets, the log
    pipe, the browser) are once per platform (xpp_http_win.cpp,
    xpp_http_posix.cpp, xpp_http_linux.cpp, xpp_http_mac.cpp): the socket and
    Windows headers are theirs, so none of their names can clash with core
@@ -27,6 +27,7 @@
 #include "xpp_files.h"
 #include "json_files.h"
 #include "xpp_io.h"
+#include "xpp_text.h"
 #include "xpp_log.h"
 #include "xpp_mem.h"
 #include "xpp_process.h"
@@ -519,18 +520,15 @@ struct Request {
     unsigned long long consumed = 0; /* body bytes read so far */
 };
 
-int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
-
 /* header `name` (lower case) of the head: its value, blanks trimmed */
 std::optional<std::string> header(const Request &q, std::string_view name)
 {
-    size_t n = name.size(), i;
+    size_t n = name.size();
     const char *p = q.head.data(), *end = q.head.data() + q.head_len;
     while ((p = static_cast<const char *>(std::memchr(p, '\n', static_cast<size_t>(end - p)))) != nullptr) {
         p++;
         if (static_cast<size_t>(end - p) <= n || p[n] != ':') continue;
-        for (i = 0; i < n && lower(static_cast<unsigned char>(p[i])) == name[i]; i++) {}
-        if (i < n) continue;
+        if (!xpp::equal_ignoring_case(std::string_view(p, n), name)) continue;
         p += n + 1;
         while (p < end && (*p == ' ' || *p == '\t')) p++;
         const char *v = p;
@@ -618,7 +616,7 @@ std::optional<std::string> url_decode(std::string_view s)
             int h = 0;
             for (size_t j = 1; j <= 2; j++) {
                 if (i + j >= s.size()) return std::nullopt;
-                int d = lower(static_cast<unsigned char>(s[i + j]));
+                int d = std::tolower(static_cast<unsigned char>(s[i + j]));
                 d = d >= '0' && d <= '9' ? d - '0' : d >= 'a' && d <= 'f' ? d - 'a' + 10 : -1;
                 if (d < 0) return std::nullopt;
                 h = h * 16 + d;
@@ -1091,16 +1089,12 @@ void at_exit()
    check that the server then does not start (the way XPP_STORAGE_FAIL_GROW reaches a full store) */
 xpp::Result<> make_token()
 {
-    static constexpr std::string_view hex = "0123456789abcdef";
     constexpr size_t TOKEN_BYTES = 16; /* 128 random bits authenticate local browser requests */
     std::array<unsigned char, TOKEN_BYTES> bytes{};
     if (std::getenv("XPP_HTTP_FAIL_TOKEN") || !random_bytes(bytes))
         return xpp::fail("the HTTP server", "the system's random source failed, so no token can be made and the server does not start");
     std::string token;
-    for (unsigned char b : bytes) {
-        token += hex[b >> 4];
-        token += hex[b & 15];
-    }
+    for (unsigned char b : bytes) xpp::append_hex(token, b);
     srv.token = token;
     return {};
 }

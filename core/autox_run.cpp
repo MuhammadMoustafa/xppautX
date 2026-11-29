@@ -570,15 +570,6 @@ std::string_view effective_point(const GRABPT &point, AutoxFamily family)
   return "other";
 }
 
-/* a name as a kind lists it: "a, b or c" */
-std::string joined(const std::vector<std::string> &names)
-{
-  std::string text;
-  for (std::size_t i = 0; i < names.size(); ++i)
-    text += xpp::format("{}{}", i == 0 ? "" : i + 1 == names.size() ? " or " : ", ", names[i]);
-  return text;
-}
-
 /* why a start of this type does not allow kind */
 Error kind_does_not_fit(const GRABPT &point, AutoxFamily family, AutoxRunKind kind)
 {
@@ -590,11 +581,11 @@ Error kind_does_not_fit(const GRABPT &point, AutoxFamily family, AutoxRunKind ki
     else if (std::string_view(row.point) != "neutral_saddle" &&
              std::find(types.begin(), types.end(), row.point) == types.end()) types.emplace_back(row.point);
   }
-  if (!ordinary.empty()) types.emplace_back(xpp::format("an ordinary point of a {} branch", joined(ordinary)));
+  if (!ordinary.empty()) types.emplace_back(xpp::format("an ordinary point of a {} branch", xpp::join_parts(ordinary, ", ", " or ")));
   const std::string_view type = autox_point_kind_name(point.itp.kind);
   return Error{"autox",
                xpp::format("{} needs a point of type {}; label {} is {} {} point of a {} branch", autox_run_kind_name(kind),
-                           joined(types), point.lab, std::string_view("aeiou").find(type.front()) == std::string_view::npos ? "a" : "an",
+                           xpp::join_parts(types, ", ", " or "), point.lab, std::string_view("aeiou").find(type.front()) == std::string_view::npos ? "a" : "an",
                            type, autox_family_name(family)),
                command_place()};
 }

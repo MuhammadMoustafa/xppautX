@@ -227,6 +227,9 @@ public:
 
 private:
     void entry(std::string_view key);
+    /* a keyed block: its key, the opening bracket, one level deeper; and its closing bracket, one level up */
+    void open_block(std::string_view key, std::string_view bracket);
+    void close_block(std::string_view bracket);
     void put(std::string_view text);
     void quote(std::string_view text);
     std::string out_;

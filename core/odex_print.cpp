@@ -299,16 +299,6 @@ WholeNumber whole_number(const Statement &s, const Binding &b, std::string &text
   return WholeNumber::number;
 }
 
-std::string quote_string(std::string_view text)
-{
-  std::string out = "\"";
-  for (char c : text) {
-    if (c == '"' || c == '\\') out += '\\';
-    out += c;
-  }
-  return out + "\"";
-}
-
 std::string print(const Expr &e)
 {
   std::string out;

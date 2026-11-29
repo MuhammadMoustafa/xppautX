@@ -1,7 +1,6 @@
 #pragma once
 
-/* W308's typed commands. The legacy menu/protocol tables remain until
-   their resource cards move them; a command belongs to exactly one table. */
+/* W308's typed commands: the registry is their one table (W529 retired the key, menu and letter tables). */
 #include "xpp_error.h"
 #include <string>
 #include <string_view>

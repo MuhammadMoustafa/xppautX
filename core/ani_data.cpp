@@ -13,6 +13,7 @@
 #include <memory>
 
 #include "event_registry.h"
+#include "xpp_text.h"
 #include "ani_data.h"
 #include "session.h"
 #include "aniparse.h"
@@ -122,7 +123,7 @@ void ani_data_line(xpp::Session &s, double u1, double v1, double u2, double v2, 
     num(prims, v2);
     color(prims, c);
     num(prims, thick);
-    prims += ',' + odex::quote_string(line_dash_names[static_cast<std::size_t>(s.animation->pen.dash)]);
+    prims += ',' + xpp::quote_text(line_dash_names[static_cast<std::size_t>(s.animation->pen.dash)]);
     prims += ']';
 }
 
@@ -139,7 +140,7 @@ static void box_prim(xpp::Session &s, const char *kind, double a, double b, doub
     color(prims, col);
     num(prims, thick);
     integer(prims, fill ? 1 : 0);
-    prims += ',' + odex::quote_string(line_dash_names[static_cast<std::size_t>(s.animation->pen.dash)]);
+    prims += ',' + xpp::quote_text(line_dash_names[static_cast<std::size_t>(s.animation->pen.dash)]);
     prims += ']';
 }
 

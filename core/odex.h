@@ -427,9 +427,6 @@ std::optional<std::string> literal_number_text(const Expr &e);
    an array's element or a range's copy, or the value is a formula) */
 enum class WholeNumber { number, element, formula };
 WholeNumber whole_number(const Statement &s, const Binding &b, std::string &text);
-/* text as an .odex string, in double quotes, a " and a \ escaped: the
-   only escapes a string has (a path, a narration) */
-std::string quote_string(std::string_view text);
 /* e as the expression engine's text (an .ode formula's), with the
    parentheses the engine's precedence needs to keep e's grouping, a sign
    and an if always bracketed; an .ode formula (Text) as it is */

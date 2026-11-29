@@ -6,6 +6,7 @@
    (the "frame sinks" below), which keeps it in unit coordinates for a front
    end that draws it itself (docs/protocol.md "The animation as data"). */
 #include "graf_par.h"
+#include "xpp_text.h"
 #include "xpp_fs.h"
 #include "xpp_zip.h"
 #include "model_files.h"
@@ -1361,7 +1362,7 @@ Result<std::string> convert_animation(Session &s, std::string_view text, const s
     try {
         const auto &animation = *imported;
         std::string out = xpp::format("{}: {}\n", version_word, format_version);
-        out += "model: " + odex::quote_string(files::split_path(s.model().this_file).second) + "\n";
+        out += "model: " + xpp::quote_text(files::split_path(s.model().this_file).second) + "\n";
         out += xpp::format("options {{ speed: {}, bounds: {{ x: [{}, {}], y: [{}, {}] }} }}\n",
                            animation.speed, odex::print_number(animation.xlo), odex::print_number(animation.xhi),
                            odex::print_number(animation.ylo), odex::print_number(animation.yhi));
@@ -1409,7 +1410,7 @@ Result<std::string> convert_animation(Session &s, std::string_view text, const s
                 break;
             case TEXT: case VTEXT:
                 shape = a.type == TEXT ? "text" : "value"; point();
-                field(a.type == TEXT ? "text" : "label", odex::quote_string(a.text));
+                field(a.type == TEXT ? "text" : "label", xpp::quote_text(a.text));
                 if (a.type == VTEXT) field("value", expression(a.x2));
                 field("size", std::to_string(size)); field("font", std::string(ani_font_names[font])); field("color", text_color);
                 break;
@@ -1418,7 +1419,7 @@ Result<std::string> convert_animation(Session &s, std::string_view text, const s
                 const auto &g = s.plot_windows->graph[s.plot_windows->active];
                 const int variable = a.type == AXNULL ? g.xv[0] : g.yv[0];
                 const auto *entry = variable == 0 ? nullptr : s.model().record->name(s.model().uvar_names[variable - 1]);
-                field("variable", odex::quote_string(entry ? entry->written : "t"));
+                field("variable", xpp::quote_text(entry ? entry->written : "t"));
                 field("source", "frozen"); field("frame", expression(a.who));
                 break;
             }

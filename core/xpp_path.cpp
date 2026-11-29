@@ -15,8 +15,7 @@ bool device_name(std::string_view name)
 {
     /* CON, NUL, COM1.txt ...: Windows opens the device whatever follows the dot */
     static const char *const devices[] = {"con", "prn", "aux", "nul", "conin$", "conout$"};
-    std::string stem;
-    for (char c : name.substr(0, name.find('.'))) stem += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::string stem = xpp::lower_case(std::string(name.substr(0, name.find('.'))));
     while (!stem.empty() && stem.back() == ' ') stem.pop_back();
     for (const char *d : devices)
         if (stem == d) return true;

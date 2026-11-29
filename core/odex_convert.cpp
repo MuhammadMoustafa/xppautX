@@ -1300,7 +1300,7 @@ private:
       return xpp::format("table {} {}, n={}, lo={}, hi={}{}\n", n, text(compiled(t.filename)), t.n,
                          print_number(t.xlo), print_number(t.xhi), t.autoeval == 0 ? ", auto_evaluate=false" : "");
     }
-    return "table " + n + " " + quote_string(t.filename) + "\n";
+    return "table " + n + " " + xpp::quote_text(t.filename) + "\n";
   }
 
   /* a network: its kind and arguments as written, each name spelled */
@@ -1435,7 +1435,7 @@ private:
       }
       t = "{" + action + "} " + std::string(xpp::trim_blanks(t.starts_with("* ") ? t.substr(2) : t));
     }
-    return quote_string(xpp::trim_blanks(t)) + "\n";
+    return xpp::quote_text(xpp::trim_blanks(t)) + "\n";
   }
 
   /* the options block: every @ line of the .ode as the entries of one
@@ -1701,7 +1701,7 @@ private:
         if (text == value) refuse(xpp::format("{}={} is none of the picture formats", key, value));
       }
       if (row.kind == OptionKind::path) std::ranges::replace(text, '\\', '/');
-      return quote_string(text);
+      return xpp::quote_text(text);
     }
     case OptionKind::choice: {
       if (row.rule == OptionRule::method) return method_key(value);

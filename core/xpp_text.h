@@ -20,6 +20,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -242,6 +243,20 @@ inline std::string lower_case(std::string s)
   to_lower(s.data());
   return s;
 }
+
+/* the parts in order, each separated from the next by sep; the separator
+   before the last part is last when given ("a, b or c"), else sep */
+std::string join_parts(std::span<const std::string> parts, std::string_view sep, std::string_view last = {});
+
+/* the two lowercase hex digits of byte b, appended to out; hex is all of
+   bytes as one string of digits */
+void append_hex(std::string &out, unsigned char b);
+std::string hex(std::span<const unsigned char> bytes);
+
+/* text as a double-quoted string of our files: a `"` or `\` escaped, every
+   other byte as it is. Our readers take a file line by line, so a line break
+   in the text is the writer's to refuse (odex's Out::quote does). */
+std::string quote_text(std::string_view text);
 
 /* strtok's tokens without writing into the text (the core's one
    tokenizer: the parser, the options, the .ani reader, the fit's lists):
