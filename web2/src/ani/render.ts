@@ -4,6 +4,8 @@ import {dashPattern} from '../plot/linestyle';
    it, pixel sizes scaled with the picture. The last drawing is described
    for tests (__xpp.ani(), testhook.ts), which read that, never pixels. */
 import {cssColor} from '../plot/colors';
+import {canvasPixels} from '../plot/canvasPixels';
+import {RENDER_W, RENDER_H} from '../plot/kinescopeRender';
 import type {AniColor} from '../protocol/types';
 import type {AniFrame} from '../store/ani';
 import {
@@ -38,9 +40,10 @@ function paint(c: AniColor): string {
   return cssColor(c);
 }
 
-/** draws `frame` (or only the empty box without one) on `canvas`, sized to cw x ch CSS pixels */
+/** draws `frame` (or only the empty box without one) on `canvas`, sized to cw x ch CSS pixels; `record` says it is
+    the picture on screen, the one the tests read back (an offscreen picture is not) */
 export function drawAniFrame(canvas: HTMLCanvasElement, cw: number, ch: number, frame: AniFrame | null,
-  surface: string): void {
+  surface: string, record = true): void {
   const dpr = window.devicePixelRatio || 1;
   const pw = Math.max(1, Math.round(cw * dpr)), ph = Math.max(1, Math.round(ch * dpr));
   if (canvas.width !== pw) canvas.width = pw;
@@ -118,5 +121,16 @@ export function drawAniFrame(canvas: HTMLCanvasElement, cw: number, ch: number, 
     }
   }
   g.restore();
-  last = {pos: frame.pos, prims: frame.prims.length, width: cw, height: ch, box, scale: s, at: performance.now()};
+  if (record) last = {pos: frame.pos, prims: frame.prims.length, width: cw, height: ch, box, scale: s, at: performance.now()};
+}
+
+let offscreen: HTMLCanvasElement | null = null;
+
+/** the frame's picture, RGB pixels, from the data the page holds, drawn off screen at the size of a kinescope frame (every
+    picture the same size, what a GIF needs): the core's `pixels` ask while the animation is written to files, answered
+    whether or not the animation's view is on screen */
+export function renderAniPicture(frame: AniFrame, surface: string): {w: number; h: number; rgb: Uint8ClampedArray} | null {
+  offscreen ??= document.createElement('canvas');
+  drawAniFrame(offscreen, RENDER_W, RENDER_H, frame, surface, false);
+  return canvasPixels(offscreen);
 }

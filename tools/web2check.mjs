@@ -242,6 +242,8 @@ async function metrics(value) {
 
 /* an error's dialog (ErrorDialog.tsx) covers the page until OK: close it so a later click reaches its control */
 async function closeErrors() {
+  /* an error is in the store when its command ends, its dialog a render later (and only once no ask is open) */
+  await until(`!s.toasts.some(t => t.kind === 'error') || !!document.querySelector('[data-error-ok]')`, 'the error dialog drawn');
   await cdp.eval(`document.querySelector('[data-error-ok]')?.click()`);
   await until(`!document.querySelector('.error-dialog')`, 'the error dialog closed');
 }
@@ -5260,6 +5262,7 @@ async function navigationCheck() {
         await until(`!s.commandForm && __xpp.sentFrom(${sentMark}).some(c => c.cmd === ${JSON.stringify(row.cmd)}${row.file_mode ? ' && c.file_picker === true' : ''})`, 'sent ' + row.cmd));
       await key('Escape');
       await until("!s.busy && !(s.ask && s.ask.kind === 'file')", 'the picker closed');
+      await closeErrors(); /* W923: the core's refusal (no nullclines, no direction field) arrives with the command's end, after the Escape */
       continue;
     }
     if (row.cmd === 'autox.run') {
@@ -5324,6 +5327,9 @@ async function navigationCheck() {
   await requireUntil('!s.busy', 'a kinescope frame for its export items');
   await cdp.eval(`__xpp.send({cmd: 'array_plot.open'})`);
   await requireUntil('!s.busy && s.aplot.windowOpen', 'an array plot for its export items');
+  /* autoX's view was selected when it opened: Graph as exports the selected graph */
+  await cdp.eval(`__xpp.send({cmd: 'window.select', window: ${JSON.stringify(await S('s.hello.window_names.main'))}})`);
+  await requireUntil('!s.busy', 'the main graph selected for its export items');
   /* the labels of the Export submenu named menu under the top menu's Export (the menu bar's items, in order) */
   const submenuLabels = (top, menu) => cdp.eval(`JSON.stringify([...document.querySelectorAll('.app-menu [data-top-menu="${top}"] details > summary')].filter(d => d.textContent === 'Export')
     .flatMap(d => [...d.parentElement.querySelectorAll('details')].filter(m => m.querySelector(':scope > summary').textContent === ${JSON.stringify(menu)})
@@ -5361,11 +5367,16 @@ async function navigationCheck() {
       check(`W767: ${cmd} with ${argument} ${value}: sent with that value, no form, and the file asked for`,
         await until(`!s.commandForm && __xpp.sentFrom(${pre}).some(c => c.cmd === ${JSON.stringify(cmd)} && c.${argument} === ${JSON.stringify(value)} && c.file === undefined && ${JSON.stringify(Object.entries(fixed))}.every(([k, v]) => c[k] === v)) && __xpp.sentFrom(${pre}).some(c => c.cmd === 'answer' && c.scratch === true)`, 'export item'),
         JSON.stringify(await S(`[s.commandForm, __xpp.sentFrom(${pre}), s.ask]`)));
-      await key('Escape');
-      await until('!s.busy && !s.ask', 'export cancelled');
-      const error = await cdp.eval(`document.querySelector('.error-dialog')?.textContent ?? null`);
-      check(`W923: ${cmd} with ${argument} ${value}: cancelled, no error left open`, error === null, JSON.stringify(error));
+      /* the page answers the file question itself (the scratch answer above): the command ends on its own. Its errors are in the store by
+         then (an Escape sooner would close an error's dialog and hide it from this check), their dialog a render later */
+      await until('!s.busy && !s.ask', 'export ended');
+      await until(`!s.toasts.some(t => t.kind === 'error') || !!document.querySelector('.error-dialog')`, 'the error dialog drawn');
+      const error = await cdp.eval(`(() => {const e = [...document.querySelectorAll('.error-dialog .error-item > span')]; return e.length ? e.map(x => x.textContent).join(' | ') : null;})()`);
+      /* the array plot of this section has no columns: its export is refused once the file is asked, the one error expected */
+      const expected = cmd === 'array_plot.export' ? 'The array plot shows no columns yet: configure it first (array_plot.configure)' : null;
+      check(`W923: ${cmd} with ${argument} ${value}: ended, ${expected ? 'only its own refusal' : 'no error'} left open`, error === expected, JSON.stringify(error));
       if (error !== null) await closeErrors();
+      await key('Escape');
     }
   }
   await menuRun('run.initial');

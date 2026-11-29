@@ -1,9 +1,10 @@
 import {splitDrawn} from './store/splitView';
 import {toolbarCommand} from './ui/navigation';
 import {accumulateScroll, keyScroll} from './plot/aplotScroll';
-import {darkTheme} from './plot/css';
+import {darkTheme, cssVar} from './plot/css';
 import {bytesToBase64} from './plot/gif';
 import {renderFrame} from './plot/kinescopeRender';
+import {renderAniPicture} from './ani/render';
 import {pickAnswer, type PickState} from './plot/pick';
 import {chartOf} from './plot/registry';
 import type {Ranges} from './plot/viewmath';
@@ -240,6 +241,9 @@ export function answerPixels(s: Session, ask: AskEvent): void {
   if (typeof ask.film === 'number') {
     const frame = s.store.getState().kinescope.frames[ask.film];
     if (frame) pixels = renderFrame(frame, dark);
+  } else if (typeof ask.win === 'string' && ask.win === s.store.getState().hello?.window_names.ani) {
+    const frame = s.store.getState().ani.frame;
+    if (frame) pixels = renderAniPicture(frame, cssVar('--surface'));
   } else if (typeof ask.win === 'string') {
     pixels = chartOf(ask.win)?.pixels() ?? null;
     if (!pixels) {
