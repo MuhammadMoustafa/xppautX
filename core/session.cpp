@@ -47,6 +47,18 @@ namespace xpp {
 
 namespace {
 
+/* What a run shows of itself (RunObserver, integrator_state.h): the XppUi calls for the run's Session, so the integrators and the
+   shooting code name no front end (W916). */
+void observe_rows_stored(RunParts &s, int nrows) { ui.rows_stored(s.session, nrows); }
+void observe_step_computed(RunParts &s, std::span<float> x, std::span<float> xold, double dt, std::span<const int> crossings)
+{
+  ui.step_computed(s.session, x, xold, dt, crossings);
+}
+void observe_live_state(RunParts &s, const double *values, double time) { ui.live_state(s.session, values, time); }
+void observe_ani_on_the_fly(RunParts &s, int task) { ui.ani_on_the_fly(s.session, task); }
+void observe_reset_film(RunParts &s) { ui.reset_film(s.session); }
+Result<> observe_film_clip(RunParts &s) { return ui.film_clip(s.session); }
+
 /* the run's functions the compiled formulas call (ExprHost, expr.h): the delays, integral kernels, networks and the
    right-hand side's purity, which the expressions never include */
 const ExprHost run_host{
@@ -151,6 +163,7 @@ Session::Session(Model &m)
                    ntable,threads,workers,make_sweep_worker},
     model_(&m)
 {
+  integrator->observer={observe_rows_stored,observe_step_computed,observe_live_state,observe_ani_on_the_fly,observe_reset_film,observe_film_clip};
   parser.host=&run_host;
   parser.compiler=&m.compiler;
   parser.tables=&tables;

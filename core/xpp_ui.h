@@ -399,7 +399,6 @@ extern XppUi ui;
 
 void set_ui(const XppUi *ui); /* copies; missing entries keep defaults */
 
-void rows_stored(Session &s, int nrows);
 void redraw_all(Session &s);
 void drw_all_scrns(Session &s);
 void clr_all_scrns(Session &s);

@@ -499,7 +499,6 @@ int my_abort(void)
 }
 int get_command_width(void) { return ui.progress_begin(); }
 void plot_command(std::int64_t nit, std::int64_t icount, int cwidth) { ui.progress(nit, icount, cwidth); }
-void rows_stored(Session &s, int nrows) { ui.rows_stored(s, nrows); }
 void FlushDisplay(void) { ui.flush(); }
 void redraw_params(void) { ui.redraw_params(); }
 void redraw_ics(void) { ui.redraw_ics(); }

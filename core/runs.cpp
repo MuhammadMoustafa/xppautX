@@ -200,7 +200,7 @@ xpp::Result<int> eq_range_sweep(xpp::AnalysisParts &s, double *x, const xpp::Run
    s.integrator->eq_range.movie=1;
    s.numerics->shoot=false;
  }
- if(s.integrator->eq_range.movie)reset_film(s.session);
+ if(s.integrator->eq_range.movie)s.integrator->observer.reset_film(s);
  /* the steps go one after another: each equilibrium search starts from the last one's (x), and a Monte Carlo step
     adds to the list of equilibria found and draws the manifolds it finds into the windows, in order */
  xpp::say_sweep_serial(s,"Range Equilibria",npar+1,mc?"each step adds to the equilibria found and draws their manifolds in order":"each search starts from the equilibrium before it");
@@ -469,7 +469,7 @@ if(s.integrator->range.type==PARAM)get_val(s.parser,s.integrator->range.item,&te
 
  }
 
- if(s.integrator->range.movie)reset_film(s.session);
+ if(s.integrator->range.movie)s.integrator->observer.reset_film(s);
  if(diagram){
    nit=diagram->points;
    nit2=0;
@@ -569,7 +569,7 @@ if(s.integrator->range.type==PARAM)get_val(s.parser,s.integrator->range.item,&te
 	 s.data_store->col[c].store(s.data_store->rows,std::span(o.columns).subspan(static_cast<std::size_t>(c)*rows,rows));
        s.data_store->rows+=o.rows;
        xpp::job::report_rows(s.data_store->rows,s.data_store->col[0][s.data_store->rows-1]);
-       rows_stored(s.session,s.data_store->rows);
+       s.integrator->observer.rows_stored(s,s.data_store->rows);
      }
      s.integrator->last_time=o.last_time;
    }

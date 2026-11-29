@@ -11,6 +11,7 @@
 #include <vector>
 #include "model_integrator_options.h"
 #include "model_parts.h"
+#include "xpp_error.h"
 #include "xpp_math.h"
 
 namespace xpp {
@@ -61,6 +62,19 @@ struct RightHandSide {
   }
 };
 
+/* What a run shows of itself while it computes: the front end's presentation, which the integrators and the analyses that run them
+   (runs, pp_shoot) call through this observer and never the XppUi table. The application ring fills it when it makes a Session, with
+   the XppUi calls for that Session (session.cpp), so the domain services name no front end (W916). Each gets the run's parts:
+   `s.session` is the handle the front end takes. */
+struct RunObserver {
+  void (*rows_stored)(RunParts &s, int nrows) = nullptr;                 /* an integration stored row nrows-1 */
+  void (*step_computed)(RunParts &s, std::span<float> x, std::span<float> xold, double dt, std::span<const int> crossings) = nullptr;
+  void (*live_state)(RunParts &s, const double *values, double time) = nullptr; /* every accepted output step */
+  void (*ani_on_the_fly)(RunParts &s, int task) = nullptr;               /* the animation's frame as the run goes: task 1 at its start, 0 per stored row */
+  void (*reset_film)(RunParts &s) = nullptr;                             /* a kinescope movie of the run starts afresh */
+  Result<> (*film_clip)(RunParts &s) = nullptr;                          /* a frame, or why it was not captured */
+};
+
 /* the fixed points the Monte Carlo search found (at most MAXFP): each
    one's values and its eigenvalues' real and imaginary parts, NODE of
    each; flag 1 once their storage is made */
@@ -99,6 +113,8 @@ struct IntegratorState : IntegratorSettings {
   std::unique_ptr<Solver> solver;
   /* the right-hand side the solvers step: my_rhs of this Session */
   RightHandSide rhs;
+  /* the presentation of the run: what the Session's front end shows of it (RunObserver, W916) */
+  RunObserver observer;
   /* a range integration is running (pp_shoot's shooting reads it) */
   int range_flag = 0;
   /* this Session is a sweep's worker (sweep_runs.h): its integration runs on a thread of its own and calls the

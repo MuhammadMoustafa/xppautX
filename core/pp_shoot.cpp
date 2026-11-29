@@ -103,7 +103,7 @@ xpp::Result<int> do_sh_range(xpp::AnalysisParts &s, double *ystart, double *yend
  icol=0;
  xpp::Result<> film;
  if(s.shoot_range->movie==1)
-   reset_film(s.session);
+   s.integrator->observer.reset_film(s);
  xpp::say_sweep_serial(s,"Range Shoot",npar+1,"each shot starts from the solution before it");
  for(i=0;i<=npar;i++)
    {
@@ -134,7 +134,7 @@ xpp::Result<int> do_sh_range(xpp::AnalysisParts &s, double *ystart, double *yend
      set_cycle(s,cycle,&icol);
      set_initial_data(s,{ystart,static_cast<size_t>(s.model().node)});
      if(const xpp::Result<> r=last_shot(s,0);!r&&!failure)failure=r.error();
-     if(s.shoot_range->movie==1 && film)film=ui.film_clip(s.session);
+     if(s.shoot_range->movie==1 && film)film=s.integrator->observer.film_clip(s);
      ping();
    }
   refresh_data(s,s.data_store->rows);

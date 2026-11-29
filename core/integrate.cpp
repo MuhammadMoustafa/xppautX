@@ -162,13 +162,13 @@ void row_stored(xpp::RunParts &s)
   if(s.integrator->on_worker)return;
   const xpp::DataStore &d=*s.data_store;
   xpp::job::report_rows(d.rows, d.col[0][d.rows-1]);
-  rows_stored(s.session,d.rows);
+  s.integrator->observer.rows_stored(s,d.rows);
 }
 /* the state x of the Session's solver work copied into u from v (its node ODEs) */
 /* mswtch: XPPAUT 8.0 integrate.c:81: MSWTCH(u,v) is a memcpy of the node values */
 static void copy_state(const xpp::RunParts &s, double *u, const double *v)
 {
-  memcpy(u,v,s.solver_work->xpv.node*sizeof(double));
+  std::copy_n(v,static_cast<std::size_t>(s.solver_work->xpv.node),u);
 }
 
 
@@ -578,7 +578,7 @@ if(program.interactive&&front_end) cwidth=get_command_width();
  if(s.integrator->steady)s.integrator->steady->begin(std::span(x,static_cast<std::size_t>(s.model().node+s.model().nmarkov)),*t);
  xv[0]=*t;
  for(ieqn=1;ieqn<=s.model().neq;ieqn++)xv[ieqn]=x[ieqn-1];
- if(s.animation->options.on_the_fly)ui.ani_on_the_fly(s.session,1); 
+ if(s.animation->options.on_the_fly)s.integrator->observer.ani_on_the_fly(s,1);
    
  if(s.numerics->poincare_map!=PoincareMap::none)
  {
@@ -710,7 +710,7 @@ if(program.interactive&&front_end) cwidth=get_command_width();
              break;
            }
            if(ieqn<(s.model().neq+1))break;
-           if(front_end)ui.live_state(s.session, x, *t);
+           if(front_end)s.integrator->observer.live_state(s, x, *t);
            tv=*t;
 	   xv[0]=tv;
  if(solver.traits().dense_output&&s.numerics->poincare_map!=PoincareMap::none){
@@ -820,14 +820,14 @@ dense_poi:
 	  {
 	     std::ranges::copy(xv_values,plot_xv.begin());
 	     std::ranges::copy(xvold_values,plot_xvold.begin());
-	     ui.step_computed(s.session,plot_xv,plot_xvold,fabs(dt*s.numerics->store_every),std::span<const int>(torcross,static_cast<std::size_t>(s.model().neq)));
+	     s.integrator->observer.step_computed(s,plot_xv,plot_xvold,fabs(dt*s.numerics->store_every),std::span<const int>(torcross,static_cast<std::size_t>(s.model().neq)));
 
 	  }
 
 	   if((s.numerics->storflag)&&(count!=0)&&(s.data_store->rows<s.data_store->max_rows)&&stored_from(s.numerics->store_from,*t,dt)
 	      &&(!s.integrator->steady||++steady_seen%steady_stride==0))
 	   {
-           if(s.animation->options.on_the_fly)ui.ani_on_the_fly(s.session,0);
+           if(s.animation->options.on_the_fly)s.integrator->observer.ani_on_the_fly(s,0);
            for(ieqn=0;ieqn<=s.model().neq;ieqn++)
 		 s.data_store->col[ieqn][s.data_store->rows]=xv[ieqn];
 	    s.data_store->rows++;
