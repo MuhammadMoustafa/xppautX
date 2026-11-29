@@ -44,7 +44,7 @@ class Stops(unittest.TestCase):
         child = int(parent.stdout.readline())
         parent.send_signal(signal.SIGTERM)
         parent.wait(timeout=SAFETY_SECONDS)
-        self.assertEqual(parent.returncode, -signal.SIGTERM, 'the exit status does not say the signal')
+        self.assertEqual(parent.returncode, 128 + signal.SIGTERM, 'the exit status does not say the signal')
         self.assertTrue(gone(child), 'the program outlived the check that started it')
         self.assertEqual(os.listdir(self.dir), [], 'the run left its record behind')
 

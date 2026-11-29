@@ -3,8 +3,9 @@
 Every xppautX a Python check starts goes through launch(): it runs as the leader of its own process group (on Windows
 a new process group, stopped with its tree by taskkill), and the run records it in a file of its own in the temp
 folder, xppcheck-run-<pid>.json. Every exit of the check stops what it still runs and removes that file: the end of
-the script (atexit), an exception, SIGINT, SIGTERM and SIGHUP (the signal's default action then runs, so the exit
-status says it). A SIGKILL cannot be caught: the next check to start calls clean_stale(), which stops what a dead
+the script (atexit), an exception, SIGINT (Python's KeyboardInterrupt, which ends in atexit), SIGTERM and SIGHUP
+(each a SystemExit of 128 + the signal, so the check's own finally blocks and atexit cleanups run too, its scratch
+folders' removal among them). A SIGKILL cannot be caught: the next check to start calls clean_stale(), which stops what a dead
 check recorded, each process verified as the program it names (its command line still names it: PID reuse) before
 its group is killed. Nothing is ever stopped by name.
 
@@ -17,7 +18,7 @@ RECORD_PREFIX = 'xppcheck-run-'
 RECORD_DIR = tempfile.gettempdir()  # a test points this elsewhere
 RECORD_LIMIT = 64 * 1024  # bytes read from a record: a record is a few lines, anything bigger is not one of ours
 WINDOWS = sys.platform == 'win32'
-STOP_SIGNALS = [getattr(signal, name) for name in ('SIGINT', 'SIGTERM', 'SIGHUP') if hasattr(signal, name)]
+STOP_SIGNALS = [getattr(signal, name) for name in ('SIGTERM', 'SIGHUP') if hasattr(signal, name)]  # SIGINT is KeyboardInterrupt already
 
 owned = []  # Popen objects this check started and has not stopped
 hooked = False
@@ -118,8 +119,7 @@ def cleanup():
 
 def _on_signal(sig, frame):
     cleanup()
-    signal.signal(sig, signal.SIG_DFL)
-    os.kill(os.getpid(), sig)  # the default action again, so the exit status says the signal
+    raise SystemExit(128 + sig)  # the shell's status for a signal; finally blocks and atexit run, unlike the default action
 
 
 def read_record(path):
