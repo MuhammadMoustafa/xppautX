@@ -46,7 +46,9 @@ AUTO_COMMIT=44cc1c42a888179bdbd608a40613caee9cbc4675      # 0.9.4 (CHANGELOG; no
 AUTO_TREE=b9ad9f995b8678b0d4b2b12c4650c0f68298c483f1e19be4e033704498b4629d
 # W269's builds (paper/benchmarks/five-model-screen/provenance-w269.json, auto/results provenance)
 AUTO_CONFIGURE="--enable-gui=no --enable-plaut=no --enable-plaut04=no"
-XPPAUTX_MAKE=(xppautx WINDOW=0 "OPT=-g -O2" CCACHE= XPPAUTX_VERSION=paper-comparison)
+# W913: the release's flags (RELEASE=1: -O2 -flto=auto, no -g, the Makefile's one definition that release.yml builds with);
+# WINDOW=0: no GTK, the window library is not timed
+XPPAUTX_MAKE=(xppautx WINDOW=0 RELEASE=1 CCACHE= XPPAUTX_VERSION=paper-comparison)
 LEGACY_CC="gcc -std=gnu99 -D_XOPEN_SOURCE=600 -w -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=implicit-int -Wno-error=return-mismatch"
 LEGACY_CFLAGS="-g -O2 -ffp-contract=off -fcommon -DNOERRNO -DNON_UNIX_STDIO -DAUTO -DCVODE_YES -DHAVEDLL -DMYSTR1=8.0 -DMYSTR2=1"
 LEGACY_LDFLAGS=-fcommon
@@ -270,7 +272,7 @@ do_record() {
   XPPAUT8_TREE=$XPPAUT8_TREE MASTER_TREE=$MASTER_TREE AUTO_TREE=$AUTO_TREE \
   XPPAUT8_COMMIT=$XPPAUT8_COMMIT MASTER_COMMIT=$MASTER_COMMIT AUTO_COMMIT=$AUTO_COMMIT \
   UV_VERSION=$(uv --version 2>&1) PY_LOCKED=$(uv pip freeze 2>&1) PY_PROJECT=$(uv run python --version 2>&1) \
-  XPPAUTX_HEAD=$(git rev-parse HEAD) AUTO_CONFIGURE=$AUTO_CONFIGURE ROOTDIR=$ROOT \
+  XPPAUTX_HEAD=$(git rev-parse HEAD) XPPAUTX_MAKE_FLAGS="${XPPAUTX_MAKE[*]}" AUTO_CONFIGURE=$AUTO_CONFIGURE ROOTDIR=$ROOT \
   uv run --locked python -I - "$out/machine-$stamp.json" <<'PY' || die "cannot write the machine record"
 import json, os, platform, subprocess, sys, datetime
 def run(*a):
@@ -306,6 +308,7 @@ rec = {
     "python_modules": e["PY_LOCKED"].splitlines(),
     "sources": {
         "xppautX_head": e["XPPAUTX_HEAD"],
+        "xppautX_make": e["XPPAUTX_MAKE_FLAGS"],
         "xppautX_clean": run("git", "status", "--porcelain", "--untracked-files=no") == "",
         "xppaut-8.0": {"commit": e["XPPAUT8_COMMIT"], "tree_sha256": e["XPPAUT8_TREE"]},
         "xppaut-master": {"commit": e["MASTER_COMMIT"], "tree_sha256": e["MASTER_TREE"]},
