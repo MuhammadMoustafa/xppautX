@@ -1103,7 +1103,9 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                 records.extend(with_error(r, row_errors.get(label, {})) for r in new_records)
                 save(a.out / 'runs.json', records)
                 summarize(records, a.out, counted=counted_for(a))
-            if rep == 0 and shortest is not None and shortest < MIN_WINDOW:
+            # W926: where the earlier attempt timed this window without sizing it again, neither does this one (W899 at every stage)
+            final = a.reuse and earlier_mode_file(a, name, mode, 'completion.json') and not earlier_mode_file(a, name, mode, 'repeat-sizing.json')
+            if rep == 0 and shortest is not None and shortest < MIN_WINDOW and not final:
                 # Size all rows from their warm-ups, including exact/parallel
                 # rows. Restart excluded warm-ups with the longer common window.
                 # the earlier attempt's choice where there is one, as the first stage takes its window (W899): programs not run
