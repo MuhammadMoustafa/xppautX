@@ -28,7 +28,7 @@ namespace {
    renamed option renames its key and its message together */
 const char *stop_key(int why)
 {
-    static const std::array<const char *, AUTOX_STOP_N> keys = {
+    const std::array<const char *, AUTOX_STOP_N> keys = { /* built per call: a branch end is rare, and a static built at run time is global state */
         "", autox_settings_num_key(AUTOX_NUM_PARAMETER_MIN), autox_settings_num_key(AUTOX_NUM_PARAMETER_MAX),
         autox_settings_num_key(AUTOX_NUM_NORM_MIN), autox_settings_num_key(AUTOX_NUM_NORM_MAX), autox_settings_num_key(AUTOX_NUM_MAX_STEPS),
         "user", "mark", "noconv", "noconv-fixed", "noconv-min", "noconv-switch-fixed", "noconv-switch-min", "jacobian",
