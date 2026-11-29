@@ -419,9 +419,10 @@ def repetitions(a):
     return (0, a.repetition) if a.repetition else range(REPEATS + 1)
 
 
-def counted_first(a):
-    # The first counted repetition's index: 1, or a pass's own K (W902). A program whose warm-up was long is counted once, in it.
-    return a.repetition or 1
+def counted_once(rep):
+    # A program whose warm-up was long (W452) is counted once, in repetition 1: pass 1's in a series of passes (W902), so passes 2-5
+    # neither run it nor ask an earlier attempt for it (W931: W617's long Python rows hold no repetition 2).
+    return rep > 1
 
 
 def counted_for(a):

@@ -27,7 +27,7 @@ import traceback
 from importlib import metadata
 
 from common import (HERE, LONG_RUN_REASON, REPO, TOOLS, before_series, command, environment, initialize, inputs_sha, is_long, measure_sha, on_full_clock, parser, progress,
-                    counted_first, counted_for, repetitions, reuse_key, rotation, save, sha, summarize, tree_sha, write_plan)
+                    counted_for, counted_once, repetitions, reuse_key, rotation, save, sha, summarize, tree_sha, write_plan)
 from integration import import_rows, importable
 sys.path.insert(0, str(TOOLS))
 from exportcompare import on_runge_kutta, with_double_storage
@@ -236,7 +236,7 @@ def run_unit(a, name, records):
         for n in process_counts(a):
             workload = '%s-n%d' % (name, n)
             for arm in rotation(arms, rep):
-                if rep > counted_first(a) and (arm, n) in long_runs:
+                if counted_once(rep) and (arm, n) in long_runs:
                     continue  # a sweep whose warm-up was long is counted once (W452)
                 key = sweep_key(a, arm, folder, n, settings)
                 found, why = importable(a, workload, arm, rep, {'run': folder}, key_of=key_of(folder, n, settings))

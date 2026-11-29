@@ -13,7 +13,7 @@ import sys
 import traceback
 
 from common import (BENCH, INPUT_SUFFIXES, HERE, LONG_RUN_REASON, LONG_RUN_SECONDS, REPO, TOOLS, before_series, progress, command, derived_key, earlier_context, earlier_program, environment,
-                    bytes_sha, counted_first, counted_for, initialize, is_long, link_tree, mark_reused, measure_sha, module, on_full_clock, parser, program_inputs, repetitions, required_repetitions,
+                    bytes_sha, counted_for, counted_once, initialize, is_long, link_tree, mark_reused, measure_sha, module, on_full_clock, parser, program_inputs, repetitions, required_repetitions,
                     reuse_key, rotation, save, selected, sha, short_home, stop_here, summarize, wanted, write_plan)
 
 screen = module('screen', BENCH / 'five-model-screen/screen.py')
@@ -632,7 +632,7 @@ def timed_points(a, name, records, kind, points):
     errors, long_points = {}, set()
     for rep in repetitions(a):
         progress(a, '%s: %s repetition %d of %d%s' % (name, kind, rep, a.repeats, ' (warm-up, not counted)' if rep == 0 else ''))
-        for p in rotation([p for p in todo if rep <= counted_first(a) or (p['engine'], p['key']) not in long_points], rep):
+        for p in rotation([p for p in todo if not counted_once(rep) or (p['engine'], p['key']) not in long_points], rep):
             row = '%s-%s' % (kind, p['key'])
             folder = a.out / 'runs' / name / str(rep) / p['engine'] / row
             result = launch(a, p['model'], p['engine'], folder, measured=not a.check)
@@ -804,7 +804,7 @@ def plan_timed(a, name, engine, rows, would_run):
         found, why = importable(a, name, engine, rep, rows)
         if found:
             imported += len(found)
-        elif not (rep > counted_first(a) and any(r.get('repetitions_reason') for r in earlier_rows(a).values() if r['workload'] == name and r['engine'] == engine)):
+        elif not (counted_once(rep) and any(r.get('repetitions_reason') for r in earlier_rows(a).values() if r['workload'] == name and r['engine'] == engine)):
             would_run.append('%s repetition %d: %s' % (engine, rep, why))  # a long run has only one counted repetition (W452)
     return imported
 
@@ -866,7 +866,7 @@ def _series(a, source, name, records, method=None, native_only=False, horizon=No
     long_engines, noted, measure = set(), set(), measure_sha(engine_argv)
     for rep in repetitions(a):
         # A program whose warm-up was long is counted once: it takes no part in the repetitions after the first counted one.
-        active = [e for e in engines if rep <= counted_first(a) or e not in long_engines]
+        active = [e for e in engines if not counted_once(rep) or e not in long_engines]
         progress(a, '%s: repetition %d of %d%s' % (name, rep, a.repeats, ' (warm-up, not counted)' if rep == 0 else ''))
         outputs = {}
         current = []

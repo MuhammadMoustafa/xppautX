@@ -1118,12 +1118,14 @@ class PassesInTheSummaries(unittest.TestCase):
             check, repetition, repeats = False, 3, None
         a = Args()
         self.assertEqual(common.repetitions(a), (0, 3))
-        self.assertEqual(common.counted_first(a), 3)
         self.assertEqual(common.counted_for(a), 1)
         a.repetition = None
         self.assertEqual(list(common.repetitions(a)), [0, 1, 2, 3, 4, 5])
-        self.assertEqual(common.counted_first(a), 1)
         self.assertIsNone(common.counted_for(a))
+
+    def test_a_long_row_counts_once_in_pass_1_and_no_later_pass_asks_for_it(self):
+        # W931: W617's long Python rows hold repetition 1 alone; pass 2 asked for their repetition 2 and refused the series
+        self.assertEqual([common.counted_once(rep) for rep in (0, 1, 2, 5)], [False, False, True, True])
 
     def test_a_continuation_pass_after_the_first_takes_pass_1s_window(self):
         Obj = type('Obj', (), {})
