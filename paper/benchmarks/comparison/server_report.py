@@ -5,15 +5,16 @@ arm at each process count, its speed-up over one process, and the per-run time a
 
     uv run --locked python paper/benchmarks/comparison/server_report.py RESULTS [--out FILE.md]
 
-Only repetitions the study counted are in the tables (a --check run has none: its tables say so). The means are the study's
-summary.json's, with its sample SDs in the run's own folder.
+Only repetitions the study counted are in the tables (a --check run has none: its tables say so). A unit's counted repetitions are
+its series' passes pooled (W902: each repetition once, the passes' summary rows recomputed by common.unit_summaries); a series with
+fewer passes than PASSES says so. A unit with a single attempt reads its summary.json, with its sample SDs in the run's own folder.
 """
 import argparse
 import json
 from pathlib import Path
 import re
 
-from common import done_attempts
+from common import PASSES, done_attempts, is_pass, unit_passes, unit_summaries
 
 ARMS = ('xppautx_server', 'xppautx_silent', 'export_python', 'export_python_numpy', 'export_python_numba', 'scipy')
 
@@ -27,11 +28,14 @@ def number(value, digits=3):
 
 
 def unit_section(unit, attempt):
-    summary = json.loads((attempt / 'summary.json').read_text()) if (attempt / 'summary.json').exists() else []
+    folders = unit_passes(attempt)
+    summary = unit_summaries(folders)
     by = {}
     for r in summary:
         by[r['engine'], int(re.search(r'-n(\d+)$', r['workload']).group(1))] = r
     out = ['## %s' % unit, '']
+    if is_pass(folders[0]) and len(folders) < PASSES:
+        out += ['Incomplete: %d of %d passes counted.' % (len(folders), PASSES), '']
     counts = sorted({n for _, n in by})
     arms = [a for a in ARMS if any(k[0] == a for k in by)]
     if not by:

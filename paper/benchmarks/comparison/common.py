@@ -28,6 +28,7 @@ TOOLS = REPO / 'tools'
 sys.path.insert(0, str(TOOLS))
 from comparison_measure import run_foreground
 REPEATS = 5  # Settled fresh measured processes, after one excluded warm-up.
+PASSES = 5  # W902 (#984): the complete passes of a series; each pass is one counted repetition of every unit
 TIMEOUT = 3600  # Hang guard, never a timing acceptance criterion.
 # Python's own implicit methods on large models take over an hour a run: five counted repetitions add nothing at a
 # hundred-fold gap, so a program whose warm-up run took longer than this is counted once (W452, #515).
@@ -85,6 +86,7 @@ def parser(description):
     p.add_argument('--check', action='store_true', help='one short untimed process per row; never a timing series')
     p.add_argument('--only', help='comma-separated workload names')
     p.add_argument('--repeats', type=int, default=REPEATS, help='counted repetitions after the warm-up (W460: one first, the rest later with --reuse)')
+    p.add_argument('--repetition', type=int, choices=range(1, PASSES + 1), help='W902: this run is the counted repetition K of a pass (run.py --pass K): its warm-up, then repetition K alone, imported from --reuse by index')
     p.add_argument('--stop-on-failure', action='store_true', help='stop at the first workload that fails or is refused, so it can be looked at')
     p.add_argument('--reuse', type=Path, help='an earlier attempt of this workload: the rows of a program whose executable, measurement code and input files are unchanged are imported, not run again')
     p.add_argument('--list', action='store_true', help='print the names of the study\'s workloads (its units, W699) as JSON and stop; runs nothing')
@@ -394,7 +396,20 @@ def progress(a, text):
 
 
 def repetitions(a):
-    return range(1) if a.check else range(REPEATS + 1)
+    # The warm-up (index 0) and the counted repetitions: all of them, or a pass's repetition K alone (W902).
+    if a.check:
+        return range(1)
+    return (0, a.repetition) if a.repetition else range(REPEATS + 1)
+
+
+def counted_first(a):
+    # The first counted repetition's index: 1, or a pass's own K (W902). A program whose warm-up was long is counted once, in it.
+    return a.repetition or 1
+
+
+def counted_for(a):
+    # How many counted repetitions a run's summary holds: one for a pass (W902), else what each row says (None).
+    return 1 if a.repetition else None
 
 
 def rotation(rows, rep):
@@ -407,14 +422,16 @@ def required_repetitions(runs):
     return 1 if runs and all(r.get('repetitions_reason') for r in runs) else REPEATS
 
 
-def summarize(records, folder):
+def summaries(records, counted=None):
+    # The summary row of each row's counted repetitions. counted: how many each row must hold (a series' passes so far, W902), else
+    # what each row says it needs (required_repetitions).
     groups = {}
     for r in records:
         if r.get('repetition', 0) > 0:
             groups.setdefault((r['workload'], r['engine'], r.get('row', 'run')), []).append(r)
     summary = []
     for (workload, engine, row), runs in groups.items():
-        required = required_repetitions(runs)
+        required = counted or required_repetitions(runs)
         valid = len(runs) == required and all(r.get('equal_work', False) and r.get('valid', False) for r in runs)
         out = dict(workload=workload, engine=engine, row=row, attempted=len(runs), counted_repetitions=len(runs),
                    repetitions_reason=runs[0].get('repetitions_reason'), equal_work=valid)
@@ -428,6 +445,11 @@ def summarize(records, folder):
             out[metric + '_mean'] = statistics.mean(numbers) if valid and len(numbers) == required else None
             out[metric + '_sample_sd'] = statistics.stdev(numbers) if valid and len(numbers) == required and required > 1 else None
         summary.append(out)
+    return summary
+
+
+def summarize(records, folder, counted=None):
+    summary = summaries(records, counted)
     save(folder / 'summary.json', summary)
     if summary:
         with (folder / 'summary.csv').open('w', newline='') as f:
@@ -781,6 +803,61 @@ def done_attempts(root, study):
 def pooled(folders, name):
     # A study's rows: its units' own files, one after another (a unit has its own folder, W699).
     return [row for f in folders if (f / name).exists() for row in json.loads((f / name).read_text(encoding='utf-8'))]
+
+
+# W902 (#984): a series is PASSES passes over every unit. Pass K is one driver run with --repetition K: its folder pass-K holds the
+# warm-up and repetition K of each row, its foreign rows imported from --reuse by index (repetition K of the reference). The unit's
+# done record names its latest pass and lists them (`passes`), so a result pools the passes' repetitions, each (row, repetition) once.
+
+def pass_name(k):
+    return 'pass-%d' % k
+
+
+def is_pass(folder):
+    return Path(folder).name.startswith('pass-')
+
+
+def unit_passes(folder):
+    # The folders a result is pooled from: the passes a series' done record lists when folder is its latest pass, else folder itself.
+    folder = Path(folder)
+    record = folder.parent / DONE
+    if record.exists():
+        done = json.loads(record.read_text())
+        if done.get('attempt') == folder.name and done.get('passes'):
+            return [folder.parent / name for name in done['passes']]
+    return [folder]
+
+
+def pooled_repetitions(folders):
+    # The counted repetitions of a unit's folders, each (row, repetition) once: a repeated one is an error naming both folders, never
+    # counted twice. The warm-ups (repetition 0) are not counted and may repeat, one per pass.
+    seen, out = {}, []
+    for f in folders:
+        for r in json.loads((f / 'runs.json').read_text(encoding='utf-8')) if (f / 'runs.json').exists() else []:
+            if r.get('repetition', 0) == 0:
+                continue
+            key = (r['workload'], r['engine'], r.get('row', 'run'), r['repetition'])
+            if key in seen:
+                raise RuntimeError('repetition %d of %s %s %s is in %s and in %s: a repetition belongs to one pass (W902)'
+                                   % (r['repetition'], r['workload'], r['engine'], r.get('row', 'run'), seen[key], f))
+            seen[key] = f
+            out.append(r)
+    return out
+
+
+def unit_summaries(folders):
+    # A unit's summary rows: its folder's summary.json, or, for a series' passes, their repetitions pooled over the passes (W902).
+    if folders and is_pass(folders[0]):
+        return summaries(pooled_repetitions(folders), counted=len(folders))
+    return pooled(folders, 'summary.json')
+
+
+def unit_summaries_of(folders):
+    # The summary rows of many folders, each unit's on its own (a series' passes of one unit pool together, unit_summaries).
+    units = {}
+    for f in folders:
+        units.setdefault(f.parent if is_pass(f) else f, []).append(f)
+    return [row for group in units.values() for row in unit_summaries(group)]
 
 
 # W818 (#899): a unit's verdict against the same unit of the reference run (run.py's --reuse). The time ratio is the new mean over

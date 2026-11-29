@@ -35,6 +35,15 @@ speed up other workloads is not undone): its verdict is noted, it is not counted
 W894 (#976): --accept STUDY/UNIT:RUN=CARD accepts only the slower rows of one run of the unit (a short first run's model compile);
 a slower row of any other run still stops the series.
 
+W902 (#984): --pass K runs one counted pass of every unit, the series' five complete passes (pass 1 is the first; run the same
+command with --pass 2 ... --pass 5, each after the one before). Pass K is one driver run with --repetition K: its folder
+<unit>/pass-K/ holds the warm-up and repetition K, its foreign rows imported from --reuse by index (the reference's repetition K),
+its xppautX rows run fresh. The unit's done record lists its passes (`passes`). After each pass a check (pass-K.check.json) says
+what failed, was disturbed, was slower or was flagged (NOT EQUAL, REFUSED), and each unit's verdict on its repetitions so far
+(W818's rule on the pooled series folder); any of these stops the series before the next pass. A later pass needs every unit's
+earlier passes for the same binaries; a unit judged for other binaries starts again from pass 1. Pass mode runs the timed
+studies, not terman or large-stiff (one run each, W815).
+
 W830: a unit's verdict also compares each xppautX row with the same row of every other program in its attempt (XPPAUT, AUTO-07p,
 Python: W617's own times, never rerun). A row behind another program is reported (run.log, done.json's `against` and `behind`,
 and the end-of-pass summary), never stopped on: a gap that grew since W617 is a slower verdict, which does stop the series.
@@ -50,9 +59,11 @@ import sys
 import tempfile
 import time
 
-from common import BENCH, DONE, FOREIGN_ENTRY, FROM_SCRATCH, HERE, PASS1, PLAN, REPO, SHA_CACHE, STOPPED, STALL_SECONDS, STUDIES, TOOLS, competing_record, done_attempts, judge, machine_snapshot, module, physical_cores, save, sha, stalled_rows, timed_rows, wait_until_ready
+from common import BENCH, DONE, FOREIGN_ENTRY, FROM_SCRATCH, HERE, PASS1, PASSES, PLAN, REPO, SHA_CACHE, STOPPED, STALL_SECONDS, STUDIES, TOOLS, competing_record, done_attempts, judge, machine_snapshot, module, pass_name, physical_cores, pooled_repetitions, save, sha, stalled_rows, summarize, timed_rows, wait_until_ready
 
 LOG_TAIL = 40  # lines of a failed attempt's log kept in its failure.json
+SERIES = 'series'  # W902: a unit's pooled passes so far (a summary.json over their repetitions), judged by judge() after each pass
+PASS_EXCLUDED = ('terman', 'large-stiff')  # W902: studies with no per-repetition run (terman's own; large-stiff's kit, W815): not in the passes
 DISTURBED_RUNS = 2  # W829: a disturbed run is run again once --ready passes; this many disturbed runs in a row stop the series (never a loop)
 
 
@@ -72,6 +83,17 @@ def machine_record(path, timed):
 
 def attempts(unit_dir):
     return sorted(unit_dir.glob('attempt-[0-9][0-9][0-9]'))
+
+
+def passes_done(unit_dir):
+    # W902: the pass folders a unit's done record lists (in order), [] when it has none.
+    record = unit_dir / DONE
+    return json.loads(record.read_text()).get('passes', []) if record.exists() else []
+
+
+def label_of(a, quick):
+    # The words a line of a run names its attempt by: a pass of the series (W902), pass 1's check, or pass 2.
+    return 'pass %d' % a.series_pass if a.series_pass else 'pass 1' if quick else 'pass 2'
 
 
 def ended(unit_dir, attempt):
@@ -117,6 +139,20 @@ class Run:
         if repeats is not None and study != 'terman':
             argv += ['--repeats', str(repeats)]
         return argv
+
+    def in_passes(self, study):
+        # W902: whether a study's units are run as the series' passes (terman and large-stiff run whole, in pass 1, as W818 does).
+        return bool(self.a.series_pass) and study not in PASS_EXCLUDED
+
+    def pass_flags(self, study, unit):
+        # W902: a pass's flags: its repetition, and a later pass's window from pass 1's (W899's sizing, so its rows compare equal work).
+        k = self.a.series_pass
+        if not self.in_passes(study):
+            return []
+        flags = ['--repetition', str(k)]
+        if study == 'continuation' and k > 1:
+            flags += ['--window-of', str(self.a.out / study / unit / pass_name(1))]
+        return flags
 
     def binaries(self):
         return {str(b.resolve()): sha(b) for b in (self.a.xppautx, self.a.xppaut)}
@@ -234,7 +270,8 @@ class Run:
         if why:
             return [why]
         out = self.scratch / ('plan-%s-%s' % (study, unit))
-        p = subprocess.run(self.argv(study, out, self.untimed, '--only', unit, '--plan', '--reuse', str(source), *flag), cwd=REPO, capture_output=True, text=True)
+        p = subprocess.run(self.argv(study, out, self.untimed, '--only', unit, '--plan', '--reuse', str(source), *flag, *self.pass_flags(study, unit)),
+                           cwd=REPO, capture_output=True, text=True)
         if p.returncode:
             raise RuntimeError('%s/%s: its plan against %s failed:\n%s' % (study, unit, source, (p.stdout + p.stderr)[-3000:]))
         plan = json.loads((out / PLAN).read_text())
@@ -249,13 +286,13 @@ class Run:
         a = self.a
         unit_dir = a.out / study / unit
         source = earlier_attempt(unit_dir, a.reuse, study)  # before done.json goes: a rerun imports from the attempt it replaces (W827)
-        if not quick:
+        if not quick and not self.in_passes(study):  # a pass's done record lists the passes before it (W902): it stays until the pass is recorded
             (unit_dir / DONE).unlink(missing_ok=True)
         for tries in range(1, DISTURBED_RUNS + 1):
             status, verdict, competing = self.run_once(study, unit, source, quick)
             if status != 'disturbed' or tries == DISTURBED_RUNS:
                 return status, verdict, competing
-            note(a, disturbed_line('pass 1' if quick else 'pass 2', study, unit, competing) + ': runs again once --ready passes')
+            note(a, disturbed_line(label_of(a, quick), study, unit, competing) + ': runs again once --ready passes')
 
     def run_once(self, study, unit, source, quick):
         # One run of the unit in its own attempt folder (pass 1's, for quick). Returns (status, verdict, competing), see execute.
@@ -263,6 +300,9 @@ class Run:
         unit_dir = a.out / study / unit
         if quick:
             attempt = unit_dir / 'pass1'
+            shutil.rmtree(attempt, ignore_errors=True)
+        elif self.in_passes(study):
+            attempt = unit_dir / pass_name(a.series_pass)  # not in the done record's passes (series_pending), so an interrupted one's leftovers go
             shutil.rmtree(attempt, ignore_errors=True)
         else:
             attempt = unit_dir / ('attempt-%03d' % (len(attempts(unit_dir)) + 1))
@@ -276,7 +316,7 @@ class Run:
             argv = self.stiff_argv(unit, attempt, machine, flag)
         else:
             argv = self.argv(study, attempt, machine, '--only', unit, *flag, *(['--reuse', str(source)] if source else []),
-                             repeats=1 if quick else None)
+                             repeats=1 if quick else None, *self.pass_flags(study, unit))
             if a.stop_on_failure:
                 argv += ['--stop-on-failure']
         # Foreground, serial, with the log kept even if the unit raises.
@@ -295,18 +335,32 @@ class Run:
                 save(attempt.with_suffix('.competing.json'), competing)
         if competing is not None and competing['verdict'] == 'disturbed':
             return 'disturbed', None, competing  # W829: not judged, no record that a later run would read
-        verdict = judge(attempt, self.reference(study, unit))  # W818: each unit against the same unit of the reference run
+        verdict = self.series_verdict(study, unit, attempt) if self.in_passes(study) else judge(attempt, self.reference(study, unit))  # W818: each unit against the same unit of the reference run
         if competing is not None and competing['throttled']:  # W851: a throttled unit passes unless it comes out slower
             if verdict['verdict'] == 'slower':  # W851: disturbed like W829's, run again once --ready passes; its record says so
                 competing = dict(competing, verdict='disturbed')
                 save(attempt.with_suffix('.competing.json'), competing)
                 return 'disturbed', None, competing
-            note(a, '%s %s/%s: thermally throttled %.3g s, passed anyway (%s)' % ('pass 1' if quick else 'pass 2', study, unit, competing['throttle_seconds'], verdict['verdict']))
+            note(a, '%s %s/%s: thermally throttled %.3g s, passed anyway (%s)' % (label_of(a, quick), study, unit, competing['throttle_seconds'], verdict['verdict']))
         if quick:
             save(unit_dir / PASS1, dict(verdict, binaries=self.binaries(), competing=competing))
+        elif self.in_passes(study):
+            # W902: a slower pass is not recorded (the series stops and this pass runs the unit again), unless its card accepts it
+            if verdict['verdict'] != 'slower' or accepted(a, study, unit, verdict):
+                record = self.done_record(study, unit, attempt, code, verdict, competing)
+                save(unit_dir / DONE, dict(record, passes=passes_done(unit_dir) + [attempt.name]))
         else:
             save(unit_dir / DONE, self.done_record(study, unit, attempt, code, verdict, competing))
         return 'done', verdict, competing
+
+    def series_verdict(self, study, unit, attempt):
+        # W902: the unit's verdict on its repetitions so far, this pass's and the earlier passes': pooled into the unit's series folder
+        # (each (row, repetition) once) and judged by W818's rule against the reference.
+        unit_dir = self.a.out / study / unit
+        folders = [unit_dir / name for name in passes_done(unit_dir)] + [attempt]
+        series = unit_dir / SERIES
+        summarize(pooled_repetitions(folders), series, counted=len(folders))
+        return judge(series, self.reference(study, unit))
 
     def done_record(self, study, unit, attempt, code, verdict, competing):
         # The result and what it ran with: the binaries, the commit and the keys the rows recorded (W452, W575), the verdict (W818) and
@@ -414,13 +468,13 @@ def accepted(a, study, unit, verdict):
     return ', '.join(sorted({a.accept[k] for k in runs})) if runs and runs <= a.accept.keys() else None
 
 
-def run_pass(run, units, quick, slower, behind, failed, disturbed):
+def run_pass(run, units, quick, slower, behind, failed, disturbed, label=None):
     # One pass over (study, unit) in order, each unit once, its verdict noted as it comes. A slower unit ends the pass unless
     # --keep-going; a failed unit goes on to the next unless --stop-on-failure; a disturbed unit (W829, disturbed again after its
     # rerun) always ends the pass. A unit behind another program (W830) is collected in behind and stops nothing. quick: pass 1,
     # one repetition, reused when judged.
     a = run.a
-    label = 'pass 1' if quick else 'pass 2'
+    label = label or label_of(a, quick)
     for study, unit in units:
         kept = run.pass1_current(study, unit) if quick else None
         if kept is not None:
@@ -451,6 +505,67 @@ def run_pass(run, units, quick, slower, behind, failed, disturbed):
                 break
 
 
+def series_pending(run, todo):
+    # W902: the units pass K runs: those whose done record does not list pass K. A unit judged for other binaries starts again from
+    # pass 1 (its record goes; its pass folders stay until pass 1 writes over them). Pass K > 1 needs passes 1..K-1 of every unit,
+    # else the series stops before anything runs: the names of the units that lack them.
+    a = run.a
+    k = a.series_pass
+    pending, lacking = [], []
+    for study, unit in todo:
+        record = a.out / study / unit / DONE
+        names = passes_done(a.out / study / unit)
+        if names and json.loads(record.read_text()).get('binaries') != run.binaries():
+            if k > 1:  # the series' earlier passes are for other binaries: refused, nothing is changed
+                lacking.append('%s/%s' % (study, unit))
+                continue
+            record.unlink()
+            names = []
+            note(a, 'pass 1 %s/%s: judged for other binaries, its passes start again' % (study, unit))
+        if pass_name(k) in names:
+            print('RESUME pass %d %s %s' % (k, study, unit), flush=True)
+            continue
+        if names != [pass_name(j) for j in range(1, k)]:
+            lacking.append('%s/%s' % (study, unit))
+        pending.append((study, unit))
+    if lacking:
+        sys.exit('Stopped before pass %d: these units lack its earlier passes for these binaries (%s): run the passes in order, '
+                 '--pass 1 first' % (k, ', '.join(lacking)))
+    return pending
+
+
+def series_check(run, units):
+    # W902: the check after a pass, printed and saved (pass-K.check.json): the units that failed, were disturbed, were slower, and the
+    # lines of a unit's log that name a difference or a refusal (NOT EQUAL, REFUSED, a foreign row that would run), and each unit's
+    # verdict on its repetitions so far (its done record's verdict: W818's rule on the series folder). units: every planned unit,
+    # those a resumed pass skipped included. Returns the problems found.
+    a = run.a
+    k = a.series_pass
+    flagged = {}
+    for study, unit in units:
+        log = a.out / study / unit / (pass_name(k) + '.log')
+        lines = [l for l in log.read_text(errors='replace').splitlines() if 'NOT EQUAL' in l or 'REFUSED' in l or 'would run although' in l] if log.exists() else []
+        if lines:
+            flagged['%s/%s' % (study, unit)] = lines[:5]
+    verdicts = {}
+    for study, unit in units:
+        record = a.out / study / unit / DONE
+        if record.exists() and pass_name(k) in passes_done(a.out / study / unit):
+            verdicts['%s/%s' % (study, unit)] = json.loads(record.read_text())['verdict']
+    # terman and large-stiff run whole in pass 1 (W902): the check names each one done, with its verdict
+    whole = {}
+    for study in PASS_EXCLUDED:
+        for record in sorted((a.out / study).glob('*/' + DONE)):
+            whole['%s/%s' % (study, record.parent.name)] = json.loads(record.read_text())['verdict']
+    check = dict(**{'pass': k}, failed=run.failed, slower=run.slower, disturbed=run.disturbed, behind=run.behind, flagged=flagged,
+                 verdicts=verdicts, whole=whole)
+    save(a.out / ('pass-%d.check.json' % k), check)
+    note(a, 'check after pass %d: %d failed, %d slower, %d disturbed, %d flagged; verdicts: %s; whole (done in pass 1): %s' % (
+        k, len(run.failed), len(run.slower), len(run.disturbed), len(flagged), ', '.join('%s %s' % (u, v) for u, v in verdicts.items()) or 'none',
+        ', '.join('%s %s' % (u, v) for u, v in whole.items()) or 'none'))
+    return bool(run.failed or run.slower or run.disturbed or flagged)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--out', type=Path, required=True)
@@ -469,18 +584,23 @@ def main():
     p.add_argument('--check', action='store_true')
     p.add_argument('--repeats', type=int, help='counted repetitions per row (W460); the drivers default to five')
     p.add_argument('--only', help='select units by name (short checks: names within a study)')
+    p.add_argument('--pass', dest='series_pass', type=int, choices=range(1, PASSES + 1), metavar='K',
+                   help='W902: run pass K of the series of %d complete passes: one counted repetition K of every unit (run the passes in order, each after its check)' % PASSES)
     a = p.parse_args()
     a.out = a.out.resolve()
     if any('=' not in x for x in a.accept):
         p.error('--accept takes STUDY/UNIT[:RUN]=CARD: the card that measured the trade-off')
     a.accept = dict(x.split('=', 1) for x in a.accept)
+    if a.series_pass and (a.check or a.repeats is not None or not a.reuse):
+        p.error('--pass runs one repetition of each unit: no --check, no --repeats, and --reuse (the reference its foreign rows and verdicts come from)')
     a.out.mkdir(parents=True, exist_ok=True)
     run = Run(a)
     failed, slower, behind, disturbed = [], [], [], []
+    run.failed, run.slower, run.disturbed, run.behind = failed, slower, disturbed, behind  # for series_check
     try:
-        if not a.plan:
+        if not a.plan and a.series_pass in (None, 1):  # a pass after the first starts from the check, not from a W818 stop
             restart_after_stop(a, run.binaries())  # before the plan: a restarted series plans against no done record
-        studies = [s for s in STUDIES if not a.study or s in a.study]
+        studies = [s for s in STUDIES if (not a.study or s in a.study) and not (a.series_pass and a.series_pass > 1 and s in PASS_EXCLUDED)]
         todo = {}
         for study in studies:
             for unit in run.units(study):
@@ -493,19 +613,41 @@ def main():
                      '(W802); fix the reader or the key, or the maintainer decides to run them:\n' + '\n'.join('  %s/%s: %s' % row for row in blocked))
         if a.plan:
             return
-        pending = []
-        for (study, unit), would_run in todo.items():
-            if would_run == [] and (a.out / study / unit / DONE).exists():
-                print('RESUME done', study, unit, flush=True)
-            else:
-                pending.append((study, unit))
-        # W818: pass 1, one repetition of each unit that has a reference to judge against; pass 2, every pending unit's rest,
-        # only when pass 1 has no slower unit. Pass 1's runs are a check: the report never counts them.
-        run_pass(run, run.pass1_units(pending), True, slower, behind, failed, disturbed)
-        if not slower and not disturbed:
-            run_pass(run, pending, False, slower, behind, failed, disturbed)
-        if slower:
-            save(a.out / STOPPED, dict(slower=slower, binaries=run.binaries()))
+        if a.series_pass:
+            # W902: pass K, every pending unit once; the check after it decides whether the series goes on (the next pass refuses
+            # a unit without this one). Pass 1 also runs terman and large-stiff whole, as W818 does (quick check, then their own
+            # repetitions, their own folders and done records), and a slower one of those stops the series before the passes.
+            whole = [key for key, would_run in todo.items() if key[0] in PASS_EXCLUDED
+                     and not (would_run == [] and (a.out / key[0] / key[1] / DONE).exists())]
+            for key, would_run in todo.items():
+                if key[0] in PASS_EXCLUDED and key not in whole:
+                    print('RESUME done', key[0], key[1], flush=True)
+            if whole:
+                run_pass(run, run.pass1_units(whole), True, slower, behind, failed, disturbed)
+                if not slower and not disturbed:
+                    run_pass(run, whole, False, slower, behind, failed, disturbed)
+                if slower:
+                    save(a.out / STOPPED, dict(slower=slower, binaries=run.binaries()))
+            pending = series_pending(run, {key: w for key, w in todo.items() if key[0] not in PASS_EXCLUDED})
+            if pending and not slower and not disturbed:
+                run_pass(run, pending, False, slower, behind, failed, disturbed, label='pass %d' % a.series_pass)
+            if series_check(run, todo):
+                sys.exit('Stopped after pass %d (its check: pass-%d.check.json): fix what it names, then run the same command again: '
+                         'the units done stay, and pass %d runs the rest.' % (a.series_pass, a.series_pass, a.series_pass))
+        else:
+            pending = []
+            for (study, unit), would_run in todo.items():
+                if would_run == [] and (a.out / study / unit / DONE).exists():
+                    print('RESUME done', study, unit, flush=True)
+                else:
+                    pending.append((study, unit))
+            # W818: pass 1, one repetition of each unit that has a reference to judge against; pass 2, every pending unit's rest,
+            # only when pass 1 has no slower unit. Pass 1's runs are a check: the report never counts them.
+            run_pass(run, run.pass1_units(pending), True, slower, behind, failed, disturbed)
+            if not slower and not disturbed:
+                run_pass(run, pending, False, slower, behind, failed, disturbed)
+            if slower:
+                save(a.out / STOPPED, dict(slower=slower, binaries=run.binaries()))
     finally:
         os.environ.pop(SHA_CACHE, None)
         shutil.rmtree(run.scratch, ignore_errors=True)

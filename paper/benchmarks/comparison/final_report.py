@@ -10,6 +10,7 @@ wall seconds (continuation: one branch run), excluding repetition zero.
 """
 import argparse
 from collections import Counter, defaultdict
+import html
 import csv
 import json
 import math
@@ -26,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import continuation
-from common import DONE, STUDIES, done_attempts, pooled, save
+from common import DONE, PASSES, STUDIES, done_attempts, pooled, save, unit_passes, unit_summaries_of
 from integration import SCALING_CASES, effective_numerics, scaling_costs, screen
 
 # Okabe-Ito colours; identities stay fixed across every renderer and panel.
@@ -129,6 +130,33 @@ def found(folders, pattern):
     return [(f, p) for f in folders for p in sorted(f.glob(pattern))]
 
 
+def incomplete(r):
+    # W902: a row with fewer counted repetitions than a series' passes is shown as incomplete (a long row counts one by design, W452).
+    return not r.get('repetitions_reason') and r['counted_repetitions'] < PASSES
+
+
+def incomplete_rows(rows):
+    # The rows the report shows as incomplete: their study, workload, program and how many repetitions they counted.
+    return [dict(study=r['study'], workload=r['workload'], program=r['program'], engine=r['engine'], counted=r['counted_repetitions'],
+                 passes=PASSES) for r in rows if r['incomplete']]
+
+
+def incomplete_banner(incomplete, interim=False):
+    # The page's first line about incomplete rows: the count (zero expected), and what it lists.
+    if not incomplete:
+        return 'Incomplete rows: 0. Every row has its series\' %d counted repetitions.' % PASSES
+    named = '; '.join('%s/%s %s: %d of %d' % (x['study'], x['workload'], x['program'], x['counted'], x['passes']) for x in incomplete)
+    return ('Incomplete rows: %d, an interim look at a series still running (--interim): %s.' % (len(incomplete), named) if interim else
+            'Incomplete rows: %d (fewer than %d counted repetitions): %s.' % (len(incomplete), PASSES, named))
+
+
+def complete_check(incomplete, interim):
+    # W902: a final report refuses incomplete rows (a series' passes not all done); --interim writes them, marked, for a look at the
+    # series while it runs. Raises SystemExit naming the rows.
+    if incomplete and not interim:
+        raise SystemExit(incomplete_banner(incomplete) + ' Finish the series, or write an interim look with --interim.')
+
+
 def summary_rows(folders, study):
     """Headline rows only, as the historical load_csv; sweeps have their own JSON."""
     runs = pooled(folders, 'runs.json')
@@ -138,7 +166,7 @@ def summary_rows(folders, study):
             samples[(r['workload'], r['engine'], r['row'])].append(r['wall_seconds'])
     out = []
     methods = {}
-    for r in pooled(folders, 'summary.json'):
+    for r in unit_summaries_of(folders):
         if r.get('sweep') or r['row'] != 'run':
             continue
         times = samples[(r['workload'], r['engine'], r['row'])]
@@ -153,7 +181,7 @@ def summary_rows(folders, study):
                         program=r['engine'].split('-')[0], engine=r['engine'], equal_work=r['equal_work'],
                         time=r['wall_seconds_mean'], sd=r['wall_seconds_sample_sd'],
                         low=min(times) if times else None, high=max(times) if times else None,
-                        repetitions=r['counted_repetitions'], samples=times,
+                        repetitions=r['counted_repetitions'], incomplete=incomplete(r), samples=times,
                         error=r.get('reference_max_abs_error'), converged_error_ratio=r.get('converged_error_ratio')))
     return out
 
@@ -340,7 +368,7 @@ OWN_SECTIONS = ('terman', 'large-stiff', 'server')
 
 def compute(final):
     studies = {s: done_attempts(final, s) for s in STUDIES}  # {study: {unit: its done attempt's folder}}
-    folders = {s: list(units.values()) for s, units in studies.items()}
+    folders = {s: [f for unit in units.values() for f in unit_passes(unit)] for s, units in studies.items()}  # a series' passes (W902)
     unequal = exceptions(folders, final)
     rows = [r for s, fs in folders.items() if s not in OWN_SECTIONS for r in summary_rows(fs, s)]
     groups = defaultdict(list)
@@ -404,7 +432,7 @@ def compute(final):
                     large.append({k: (v if k in ('family', 'solver') else float(v)) for k, v in r.items()})
     # Audit includes ready rows and excluded/untimed samples, without rendering
     # pilot/warm-up wall times as performance measurements.
-    audit = {s: pooled(fs, 'summary.json') for s, fs in folders.items() if s not in OWN_SECTIONS and any((f / 'summary.json').exists() for f in fs)}
+    audit = {s: unit_summaries_of(fs) for s, fs in folders.items() if s not in OWN_SECTIONS and any((f / 'summary.json').exists() for f in fs)}
     terman = {name: read(studies['terman']['episodic'] / (name + '.json')) for name in ('acceptance', 'convergence', 'saved-readouts')}
     inventory = [dict(study=r['study'], workload=r['workload'], model=r['model'], method=r['method']) for r in overview]
     inventory += [dict(study='large-stiff', workload=r['family'] + str(int(r['n'])), model=r['family'], method=r['solver']) for r in large]
@@ -412,7 +440,8 @@ def compute(final):
     return dict(screen_tolerance=dict(atol=screen.ATOL, rtol=screen.RTOL, timing_fraction=screen.TIMING_FRACTION),
                 units={s: {u: read(f.parent / DONE) for u, f in units.items()} for s, units in studies.items()}, inventory=inventory, overview=overview, rows=rows, matched=matched, curves=curves, unequal=unequal,
                 agreement=labels, large_stiff=large, audit=audit, terman=terman,
-                gates=gates, scaling_cost=scaling_costs(pooled(folders['scaling'], 'runs.json'), json.loads(SCALING_CASES.read_text())))
+                gates=gates, scaling_cost=scaling_costs(pooled(folders['scaling'], 'runs.json'), json.loads(SCALING_CASES.read_text())),
+                incomplete=incomplete_rows(rows))
 
 
 def equal_work_matches(overview):
@@ -1048,7 +1077,7 @@ def page(data, charts, out):
 body{font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:1300px;margin:auto;padding:24px}h1,h2{line-height:1.2}a{color:#56a4e4}select,button{font:inherit;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--edge)}nav{position:sticky;top:0;background:var(--bg);padding:12px;z-index:10;border-bottom:1px solid var(--edge)}nav a{margin-right:18px}.chart{background:var(--card);min-height:350px;margin:18px 0}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:7px;border:1px solid var(--edge);text-align:left}td{overflow-wrap:anywhere}details{margin:10px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:500px;overflow:auto}img{max-width:100%;height:auto}.scroll{max-height:480px;overflow:auto}.note{border-left:4px solid #999;padding-left:14px}dialog{background:var(--bg);color:var(--fg);width:min(1100px,90vw);max-height:90vh;overflow:auto;border:1px solid var(--edge)}.close{float:right}section{scroll-margin-top:100px}.muted{opacity:.8}
 </style><h1>The frozen W583 comparison</h1><p>Rebuilt from the frozen results, without running a benchmark. All ratios are <b>other / xppautX</b>; above 1 means xppautX is faster. Blue favours xppautX, red favours the other program. Program colours are fixed throughout.</p>
 <nav><a href="#overview">Overview</a><a href="#profiles">Matched accuracy</a><a href="#normalized">Normalised curves</a><a href="#scaling">Scaling</a><a href="#continuation">Continuation</a><a href="#exceptions">Unequal work</a><a href="#issues">Issues</a><br>
-<label>Study <select id="study"></select></label> <label>Model <select id="model"></select></label> <label>Method <select id="method"></select></label> <button id="reset">Reset</button></nav>
+<label>Study <select id="study"></select></label> <label>Model <select id="model"></select></label> <label>Method <select id="method"></select></label> <button id="reset">Reset</button></nav>__INCOMPLETE__
 <p class="note">Time bands show the range of counted repetitions, excluding warm-up; ratios use conservative bounds (other minimum / xppautX maximum, other maximum / xppautX minimum), not confidence intervals. Large-stiff has mean ± sample SD because its summary stores SD. One-counted-run cases have no measured spread. Continuation selects the fastest equal-work variant separately within finite-difference and exact Jacobian groups; its selected engine and repetitions are retained in each cell. Integration time includes start-up; continuation time is the branch run. No timings of aborts are presented as completed work.</p>
 <section id="overview"><h2>Overview: where xppautX saves time</h2><p>Rows are grouped by study and method. Grey hatched cells have no comparable timing: hover for the reason. Click a cell or workload to inspect its data and overlays.</p><div id="heat" class="chart"></div><div id="inventory" class="scroll"></div></section>
 <section id="profiles"><h2>Matched accuracy means passing the equal-work gate</h2><p>Each completed pair uses its timed equal-work mean, other / xppautX. The screen tolerance is <b>__ATOL__ + __RTOL__ × |reference value|</b> at each value. The ladder selects each program's loosest tolerance that passes this gate; other integration studies use their saved equal-work gate (including the declared time-grid allowance, __TIMING__ of an output step, where applicable). Work-precision sweeps diagnose the same timed rows; no curve interpolation replaces a passed timing. Aborts, a ladder's “never”, and unavailable XPPAUT sizes remain in the denominator as “does not reach”, with their reasons below. Only programs run in a study enter its denominator. Terman's untimed acceptance evidence has no timing ratio. xppautX is the vertical reference at 1; curves show mean ratios, without shaded bounds.</p><p id="profile-count"></p><div id="profile" class="chart"></div><div id="profile-multiples"></div><details><summary>Study without timed profile rows</summary><div id="excluded"></div></details><div id="matched-table"></div></section>
@@ -1060,7 +1089,7 @@ body{font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);max
 <details><summary>Every overlay and skipped overlay</summary><div id="all-overlays"></div></details>
 <section id="issues"><h2>Issues found and fixes made</h2><p>Cards from the earlier series and the final report are carried forward together. The roadmap supplies the recorded titles, issue links and status; candidate descriptions preserve the 2026-10-31 report's historical assessment.</p><div id="issue-list"></div></section>
 <section><h2>Reproducible numbers and paper figures</h2><p><a href="data/report.json">Complete report data</a> · <a href="data/views.json">Every chart's values</a> · <a href="data/coverage.json">Coverage and exclusions</a>. The figures/paper/ folder contains the curated PNG/SVG figure, with their captions in its README.md; figures/appendix/ holds the per-workload heatmaps, full branch panels and diagnostic views. All fonts are at least 7 pt at the saved 7 in width. Raw summary rows (including start-up) and selected engine identities are in report.json; the frozen input is never modified.</p><div id="paper-files"></div><details id="paper-section"><summary>Inspect the paper figure</summary><div id="paper-plots"></div></details><details><summary>Coverage</summary><pre id="coverage"></pre></details></section>
-<dialog id="detail"><button class="close" id="close">Close</button><h2 id="detail-title"></h2><div id="detail-chart" class="chart"></div><div id="detail-overlays"></div><pre id="detail-data"></pre></dialog>
+<dialog id="detail"><button class="close" id="close">Close</button><h2 id="detail-title"></h2><p id="detail-incomplete" class="note" hidden></p><div id="detail-chart" class="chart"></div><div id="detail-overlays"></div><pre id="detail-data"></pre></dialog>
 <script>__PLOTLY__</script><script id="report-data" type="application/json">__DATA__</script><script>
 'use strict';const B=JSON.parse(document.getElementById('report-data').textContent),D=B.data,V=B.views,C=B.colors,N=B.names;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1105,7 +1134,7 @@ function drawRatioSummary(node,v){
 }
 function renderSpec(node,v){if(v.kind==='panels'){node.style.display='grid';node.style.gridTemplateColumns='repeat(2,minmax(0,1fr))';for(const panel of v.panels){const div=document.createElement('div');div.className='chart';node.append(div);renderSpec(div,panel);}}else if(v.kind==='heatmap')drawHeat(node,v);else if(v.kind==='agreement')drawAgreement(node,v);else if(v.kind==='ratio_summary')drawRatioSummary(node,v);else draw(node,v);}
 $('paper-section').ontoggle=()=>{if($('paper-section').open&&!$('paper-plots').children.length){for(const v of V.filter(v=>v.set==='paper')){const title=document.createElement('h3');title.textContent=v.key;$('paper-plots').append(title);const div=document.createElement('div');$('paper-plots').append(div);const img=document.createElement('img');img.src='figures/paper/'+v.key+'.png';img.alt=v.title;img.style.maxWidth='100%';div.append(img);}}};
-function detail(r){$('detail-title').textContent=r.study+' / '+r.workload+' / '+r.method;const curves=D.curves.filter(c=>c.study===r.study&&c.workload===r.workload);
+function detail(r){$('detail-title').textContent=r.study+' / '+r.workload+' / '+r.method;const missing=D.incomplete.filter(x=>x.study===r.study&&x.workload===r.workload);$('detail-incomplete').hidden=!missing.length;$('detail-incomplete').textContent=missing.map(x=>'Incomplete: '+x.program+' counted '+x.counted+' of '+x.passes+' passes.').join(' ');const curves=D.curves.filter(c=>c.study===r.study&&c.workload===r.workload);
 draw('detail-chart',{title:curves.length?'Work-precision: every timed rung':'No timed tolerance ladder for this workload',xlabel:'Maximum absolute error versus reference (model units)',ylabel:'Wall time (s)',xlog:true,ylog:true,traces:curves.map(c=>({name:N[c.program],program:c.program,x:c.points.map(p=>p.error),y:c.points.map(p=>p.time),low:c.points.map(p=>p.low),high:c.points.map(p=>p.high)}))});
 $('detail-overlays').replaceChildren();let figs=D.overlays.figures.filter(f=>f.study===r.study&&((r.aggregated&&f.workload.split('/')[0]===r.workload)||f.workload===r.study+'/'+r.workload||f.workload===r.workload||(f.workload===r.workload.split('/').slice(0,2).join('/')&&f.run===r.workload.split('/')[2])));
 for(const f of figs){let a=document.createElement('a');a.href='overlays/'+f.figure;let img=document.createElement('img');img.src=a.href;img.alt=[f.workload,f.program,f.quantity].join(' · ');img.loading='lazy';a.append(img);$('detail-overlays').append(a);}
@@ -1153,7 +1182,8 @@ $('all-overlays').innerHTML='<ul>'+D.overlays.figures.map(f=>'<li><a href="overl
 $('paper-files').innerHTML='<ul>'+D.paper_files.map(f=>'<li><a href="'+esc(f)+'">'+esc(f)+'</a> · <a href="'+esc(f.replace('.png','.svg'))+'">SVG</a></li>').join('')+'</ul>';
 $('coverage').textContent=JSON.stringify(D.coverage,null,2);$('terman-data').textContent=JSON.stringify(D.terman,null,2);redraw();
 </script></html>'''
-    (out / 'report.html').write_text(template.replace('__PLOTLY__', license_notice + plotly).replace('__DATA__', blob).replace('__ATOL__', str(data['screen_tolerance']['atol'])).replace('__RTOL__', str(data['screen_tolerance']['rtol'])).replace('__TIMING__', str(data['screen_tolerance']['timing_fraction'])), encoding='utf-8')
+    banner = '<p class="note" id="incomplete-count">%s</p>' % html.escape(incomplete_banner(data['incomplete'], data['interim']))
+    (out / 'report.html').write_text(template.replace('__INCOMPLETE__', banner).replace('__PLOTLY__', license_notice + plotly).replace('__DATA__', blob).replace('__ATOL__', str(data['screen_tolerance']['atol'])).replace('__RTOL__', str(data['screen_tolerance']['rtol'])).replace('__TIMING__', str(data['screen_tolerance']['timing_fraction'])), encoding='utf-8')
 
 
 def extra_runs(final):
@@ -1253,11 +1283,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--final', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--interim', action='store_true', help='W902: write a look at a series still running, with its incomplete rows marked (a final report refuses them)')
     a = parser.parse_args()
     final, out = a.final.expanduser().resolve(), a.out.expanduser().resolve()
     if out == final or final in out.parents:
         parser.error('--out must be outside the read-only frozen series')
     data = compute(final)
+    complete_check(data['incomplete'], a.interim)  # before anything is written: a final report has every row complete (W902)
+    data['interim'] = a.interim
     data['overlays'] = read(final / 'overlays/manifest.json')
     data['extra'] = extra_runs(final)
     data['history'] = issue_history()

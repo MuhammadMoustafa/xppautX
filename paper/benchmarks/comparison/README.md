@@ -134,6 +134,23 @@ Drivers take `--only UNIT` (a unit's name, or its model's), `--list` and `--plan
   interpreter, so its key is the Python tree's, not any compared program's (`integration.reference_key`, kept beside the reference
   as `reference-key.json`; a reference that changes reruns every climb). A changed xppautX reruns only its own climb and rows; a
   changed Python tree (its program is every file of `tools/python-integration`) changes the reference and reruns every climb.
+- **Five complete passes** (W902, #984; maintainer, 2026-11-28: "One pass and fix any errors found. Then another pass ... 5 complete
+  passes."). `--pass K` (K = 1 to 5) runs one counted repetition of every unit: `OUT/<study>/<unit>/pass-K/` is the driver's run with
+  `--repetition K` (its warm-up, then repetition K alone), its foreign rows imported by index from `--reuse` (the reference's
+  repetition K of each row, never another's) and its xppautX rows run fresh. Run the same command with `--reuse` and `--pass 1`, then
+  `--pass 2`, ..., `--pass 5`, each after the one before; `--check`, `--repeats` and a missing `--reuse` are refused. Pass 1 counts
+  as repetition 1 (its `pass-1/` is a pass, not the W818 check). After each pass, `OUT/pass-K.check.json` names the failures, the
+  disturbed and slower units, the NOT EQUAL / REFUSED lines of each unit's log, and each unit's verdict on its repetitions so far (W818's
+  rule, on the series folder `<unit>/series/`, pooled over the passes so far); any of these stops the series before the next pass, and
+  a unit without the earlier passes (same binaries) stops a later pass before anything runs. The unit's done record lists its `passes`.
+  A pass after the first takes pass 1's chosen windows (continuation's `--window-of`, W899). Terman and large-stiff run whole in pass 1,
+  as W818 runs them (their quick check, then their own repetitions, in their own folders and done records, a slower one stopping the
+  series before the passes); passes 2 to 5 skip them, and each pass's check names them as done in pass 1 (`whole`). So `--pass 1` to
+  `--pass 5` covers every study. `final_report` pools a unit's passes: repetitions by (row, repetition), each once (a repeated one is an
+  error naming both folders). A row with fewer than five counted repetitions is `incomplete`: the final report refuses to write while
+  any is (`--interim` writes an interim look, marked: the page's first line counts the incomplete rows, zero expected, and a row's
+  detail names its own). `server_report.py` pools a unit's passes the same way (its tables are timings). overlays.py only plots: it reads
+  a unit's latest pass folder, so its plots show the last pass's repetitions.
 - **The Python integrators are proven unchanged since W617** (W803, #884). tools/python-integration's files were renamed and
   re-read from core/ after W617 (its rows are keyed by the hash of those files as of commit 9885a178), though no number changed.
   `python_equivalence.py` (one command, `uv run --locked python paper/benchmarks/comparison/python_equivalence.py`, rerun it

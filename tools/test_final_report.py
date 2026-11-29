@@ -7,8 +7,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'paper/benchmarks/comparison'))
 from common import done_attempts
-from final_report import (compute, continuation_finding, equal_work_matches, gate_cell, interpolate, jobs_text, memory_ratios, memory_text,
-                          normalized_view, profile, profile_spec, threads_text)
+from final_report import (complete_check, compute, continuation_finding, equal_work_matches, gate_cell, incomplete, incomplete_banner,
+                          incomplete_rows, interpolate, jobs_text, memory_ratios, memory_text, normalized_view, profile, profile_spec, threads_text)
 
 
 class MatchedAccuracy(unittest.TestCase):
@@ -226,6 +226,38 @@ class ExtraRuns(unittest.TestCase):
         self.assertIn('NO', threads_text([dict(row, identical=False)]))
         jobs = dict(rows=[dict(n=2, concurrent=dict(mean=4.), sequential=dict(mean=6.), speedup=1.5, concurrent_all_equal=True, sequential_all_equal=False)])
         self.assertIn('| 2 | 4.00 | 6.00 | 1.50 | NO |', jobs_text(jobs, {}))
+
+
+
+
+class Incomplete(unittest.TestCase):
+    # W902 (#984): a row counted fewer repetitions than the series' passes is incomplete: the page says how many (zero expected), and a
+    # final report refuses them unless it is an interim look.
+    def row(self, counted, reason=None, program='xppaut'):
+        return dict(study='screen', workload='lecar', program=program, engine=program, counted_repetitions=counted,
+                    incomplete=incomplete(dict(counted_repetitions=counted, repetitions_reason=reason)))
+
+    def test_a_row_under_five_is_incomplete_and_a_long_row_counts_one_by_design(self):
+        self.assertTrue(incomplete(dict(counted_repetitions=3)))
+        self.assertFalse(incomplete(dict(counted_repetitions=5)))
+        self.assertFalse(incomplete(dict(counted_repetitions=1, repetitions_reason='warm-up longer than 600 s')))
+
+    def test_the_report_lists_its_incomplete_rows_and_says_zero_when_none(self):
+        rows = [self.row(5), self.row(3, program='xppautx')]
+        listed = incomplete_rows(rows)
+        self.assertEqual([(x['program'], x['counted'], x['passes']) for x in listed], [('xppautx', 3, 5)])
+        self.assertEqual(incomplete_banner([]), 'Incomplete rows: 0. Every row has its series\' 5 counted repetitions.')
+        self.assertIn('Incomplete rows: 1 (fewer than 5 counted repetitions): screen/lecar xppautx: 3 of 5.', incomplete_banner(listed))
+
+    def test_a_final_report_refuses_incomplete_rows_unless_it_is_an_interim_look(self):
+        listed = incomplete_rows([self.row(4)])
+        with self.assertRaises(SystemExit) as caught:
+            complete_check(listed, interim=False)
+        self.assertIn('screen/lecar xppaut: 4 of 5', str(caught.exception))
+        self.assertIn('--interim', str(caught.exception))
+        self.assertIsNone(complete_check([], interim=False))
+        self.assertIsNone(complete_check(listed, interim=True))  # the interim look writes them, marked
+        self.assertIn('an interim look', incomplete_banner(listed, interim=True))
 
 
 if __name__ == '__main__':

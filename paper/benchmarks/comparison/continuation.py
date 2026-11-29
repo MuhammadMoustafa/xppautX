@@ -15,7 +15,7 @@ import traceback
 from types import SimpleNamespace
 
 from common import (BENCH, REPO, TOOLS, before_series, command, foreign_rerun, derived_program_sha, earlier_context, environment, executable_sha,
-                    initialize, link_tree, mark_reused, measure_sha, on_full_clock, progress, module, parser, reachable_sha, repetitions, rotation,
+                    counted_for, initialize, link_tree, mark_reused, measure_sha, on_full_clock, progress, module, parser, reachable_sha, repetitions, rotation,
                     save, selected, sha, short_home, summarize, tracked_text, tree_sha, write_plan, W809_NAMES)
 import autoxcompare as comparison
 import auto_reference as reference
@@ -734,7 +734,8 @@ def derived_row_key(a, engine, earlier_d, earlier_start, row, cpus, folder):
 
 
 def earlier_mode_file(a, name, mode, file):
-    path = a.reuse / name / mode / file
+    # The window and sizing an earlier attempt chose: --window-of's (a pass after the first takes pass 1's, W902), else --reuse's.
+    path = (a.window_of or a.reuse) / name / mode / file
     return json.loads(path.read_text()) if path.exists() else None
 
 
@@ -1101,7 +1102,7 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                         shortest = metrics['wall_seconds'] if shortest is None else min(shortest, metrics['wall_seconds'])
                 records.extend(with_error(r, row_errors.get(label, {})) for r in new_records)
                 save(a.out / 'runs.json', records)
-                summarize(records, a.out)
+                summarize(records, a.out, counted=counted_for(a))
             if rep == 0 and shortest is not None and shortest < MIN_WINDOW:
                 # Size all rows from their warm-ups, including exact/parallel
                 # rows. Restart excluded warm-ups with the longer common window.
@@ -1125,6 +1126,7 @@ def stop_here(a, records, failed, driver_failures, name, why):
 
 def main():
     p = parser(__doc__)
+    p.add_argument('--window-of', type=Path, help='W902: an earlier attempt whose chosen windows this run takes (a pass after the first takes pass 1\'s), in place of --reuse\'s for them')
     p.add_argument('--pilots', action='store_true', help='with --only: the full descriptions\' pilots and gates, the converged and exact pilots included, untimed, then stop (W457)')
     a = p.parse_args()
     a.measures = not a.check  # whether a run times rows: a plan, like a pilots run, forces a.check without being one

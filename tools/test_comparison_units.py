@@ -24,6 +24,7 @@ from pathlib import Path
 p = argparse.ArgumentParser()
 for flag in ('--out', '--only', '--reuse', '--repeats'):
     p.add_argument(flag)
+p.add_argument('--repetition', type=int)  # W902: a pass's own repetition
 p.add_argument('--list', action='store_true')
 p.add_argument('--plan', action='store_true')
 a, _ = p.parse_known_args()
@@ -40,7 +41,7 @@ if a.plan:
         sys.exit('the reuse path raised')
     rows = Path(a.reuse) / 'runs.json'  # a failed attempt may have written none, as the real drivers allow
     earlier = [r['reuse_key'] for r in json.loads(rows.read_text())] if rows.exists() else []
-    would_run = control['entries'].get(unit) or ([] if earlier == [dict(v=key)] else ['key changed'])
+    would_run = control['entries'].get(unit) or ([] if all(k == dict(v=key) for k in earlier) and earlier else ['key changed'])
     (out / 'plan.json').write_text(json.dumps(dict(workload=unit, would_run=would_run, imported=len(earlier))))
     sys.exit(0)
 with open(control['log'], 'a') as log:
@@ -49,8 +50,11 @@ if unit in control['fail']:
     sys.exit('the unit raised')
 calls = sum(1 for line in open(control['log']) if line.split()[0] == unit)  # this unit's runs so far, this one included
 stalled = calls in control.get('stalled', {}).get(unit, [])  # W845's rows: the evidence's E1 numbers, a stalled and a level one-CPU row
-(out / 'runs.json').write_text(json.dumps([dict(workload=unit, reuse_key=dict(v=key), engine='xppautx-fd-1-diagram', row='run', repetition=1,
-                                                wall_seconds=2.982 if stalled else 2.085, cpu_seconds=2.04, pinned_cpus=[0])]))
+rep = a.repetition or 1
+# W902: a pass imports the reference's repetition K of each foreign row (by index), then runs its own xppautX repetition K
+imported = [dict(r, reused_from=a.reuse) for r in json.loads((Path(a.reuse) / 'runs.json').read_text()) if r.get('repetition') == rep] if a.reuse and a.repetition else []
+(out / 'runs.json').write_text(json.dumps(imported + [dict(workload=unit, reuse_key=dict(v=key), engine='xppautx-fd-1-diagram', row='run', repetition=rep,
+                                                wall_seconds=2.982 if stalled else 2.085, cpu_seconds=2.04, pinned_cpus=[0], equal_work=True, valid=True)]))
 times = control.get('times', {}).get(unit)  # [mean, sd], or {repetitions: [mean, sd]} for a unit whose pass 1 and rest differ
 if times is not None:
     times = times[str(a.repeats or 5)] if isinstance(times, dict) else times
@@ -1009,6 +1013,186 @@ class Pass1Stops(unittest.TestCase):
         # W899: the earlier attempt's chosen window is the one used; without an earlier attempt the window is sized from the warm-up
         self.assertEqual(continuation.repeat_window({'chosen': 57}, 9, 0.5), 57)
         self.assertEqual(continuation.repeat_window(None, 9, 0.5), 18)
+
+
+
+class Series(unittest.TestCase):
+    # W902 (#984): the five complete passes. Pass K is one counted repetition of every unit (its driver run with --repetition K), the
+    # foreign rows imported by index from the reference, the check after each pass, and the pooling of the passes' repetitions.
+    setUp, tearDown, drive, done = Units.setUp, Units.tearDown, Units.drive, Units.done
+
+    def make_reference(self):
+        # An earlier series: every unit's foreign rows for repetitions 1-5 (value = the repetition, so a test can tell which one
+        # a pass imported), and xppautX's counted summary at the fake's own time.
+        self.reference_dir = self.root / 'reference'
+        for unit in 'abc':
+            attempt = self.reference_dir / 'screen' / unit / 'attempt-001'
+            common.save(attempt / 'provenance.json', {})
+            common.save(attempt / 'runs.json', [dict(workload=unit, reuse_key=dict(v=1), engine='xppaut', row='run', repetition=k, value=k,
+                                                     wall_seconds=3.0, equal_work=True, valid=True) for k in range(1, 6)])
+            common.save(attempt / 'summary.json', [dict(workload=unit, engine='xppautx-fd-1-diagram', row='run', wall_seconds_mean=2.085,
+                                                        wall_seconds_sample_sd=0.02, counted_repetitions=5)])
+            common.save(attempt.parent / common.DONE, dict(attempt='attempt-001'))
+
+    def run_pass(self, k, **kw):
+        return self.drive('--pass', str(k), '--reuse', str(self.reference_dir), check=False, **kw)
+
+    def test_a_pass_runs_the_drivers_repetition_and_imports_the_reference_repetition_of_that_index(self):
+        self.make_reference()
+        for k in (1, 2, 3):
+            ran, message = self.run_pass(k, times=None)
+            self.assertIsNone(message, message)
+        runs = json.loads((self.out / 'screen/a/pass-3/runs.json').read_text())
+        foreign = [(r['repetition'], r['value']) for r in runs if r['engine'] == 'xppaut']
+        self.assertEqual(foreign, [(3, 3)])  # the reference's repetition 3, never its repetition 1
+        self.assertEqual([r['repetition'] for r in runs if r['engine'].startswith('xppautx')], [3])
+
+    def test_a_pass_needs_every_unit_to_have_the_passes_before_it(self):
+        self.make_reference()
+        ran, message = self.run_pass(2)
+        self.assertEqual(ran, [])  # nothing runs
+        self.assertIn('lack its earlier passes', message)
+        self.assertIn('screen/a', message)
+
+    def test_a_check_that_names_a_failure_stops_the_series_before_the_next_pass(self):
+        self.make_reference()
+        ran, message = self.run_pass(1, fail=['b'])
+        self.assertIn('Stopped after pass 1', message)
+        check = json.loads((self.out / 'pass-1.check.json').read_text())
+        self.assertEqual((check['pass'], check['failed']), (1, ['screen/b']))
+        ran, message = self.run_pass(2)
+        self.assertEqual(ran, [])
+        self.assertIn('screen/b', message)  # b has no pass 1: pass 2 is refused, nothing runs
+
+    def test_passes_are_recorded_in_order_and_the_series_verdict_pools_their_repetitions(self):
+        self.make_reference()
+        for k in (1, 2):
+            self.assertIsNone(self.run_pass(k)[1])
+        record = json.loads((self.out / 'screen/a/done.json').read_text())
+        self.assertEqual(record['passes'], ['pass-1', 'pass-2'])
+        series = json.loads((self.out / 'screen/a/series/summary.json').read_text())
+        self.assertEqual([(r['engine'], r['counted_repetitions'], r['wall_seconds_mean']) for r in series if r['engine'].startswith('xppautx')],
+                         [('xppautx-fd-1-diagram', 2, 2.085)])
+        self.assertEqual(record['verdict'], 'same')
+
+    def test_five_passes_pool_to_five_repetitions_of_each_row_and_each_foreign_row_once(self):
+        self.make_reference()
+        for k in range(1, 6):
+            self.assertIsNone(self.run_pass(k)[1])
+        passes = common.unit_passes(self.out / 'screen/a/pass-5')
+        self.assertEqual([f.name for f in passes], ['pass-%d' % k for k in range(1, 6)])
+        rows = common.unit_summaries_of(passes)
+        self.assertEqual(sorted((r['engine'], r['counted_repetitions']) for r in rows), [('xppaut', 5), ('xppautx-fd-1-diagram', 5)])
+        foreign = [r for r in common.pooled_repetitions(passes) if r['engine'] == 'xppaut']
+        self.assertEqual(sorted(r['repetition'] for r in foreign), [1, 2, 3, 4, 5])
+        self.assertEqual(sorted(r['repetition'] for r in common.pooled_repetitions(passes) if r['engine'].startswith('xppautx')), [1, 2, 3, 4, 5])
+
+    def test_a_repeated_repetition_is_an_error_naming_both_folders(self):
+        first, second = Path(self.root) / 'pass-2', Path(self.root) / 'pass-4'
+        for folder in (first, second):
+            common.save(folder / 'runs.json', [dict(workload='a', engine='xppaut', row='run', repetition=2, wall_seconds=1.0)])
+        with self.assertRaises(RuntimeError) as caught:
+            common.pooled_repetitions([first, second])
+        self.assertIn(str(first), str(caught.exception))
+        self.assertIn(str(second), str(caught.exception))
+
+
+class PassesInTheSummaries(unittest.TestCase):
+    # W902: summaries counts the repetitions it is given (a pass holds one; the series so far, its passes), and a pass's repetitions
+    # are its own index: a pass never runs or summarises another's.
+    def records(self, repetitions):
+        return [dict(workload='a', engine='xppautx', row='run', repetition=k, wall_seconds=float(k), equal_work=True, valid=True)
+                for k in repetitions]
+
+    def test_the_count_given_is_the_count_checked(self):
+        two = common.summaries(self.records([1, 2]), counted=2)
+        self.assertEqual((two[0]['counted_repetitions'], two[0]['wall_seconds_mean']), (2, 1.5))
+        self.assertIsNone(common.summaries(self.records([1, 2]))[0]['wall_seconds_mean'])  # five are required without a count
+        self.assertEqual(common.summaries(self.records([3]), counted=1)[0]['wall_seconds_mean'], 3.0)
+
+    def test_a_pass_has_one_counted_repetition_and_its_own_index(self):
+        class Args:
+            check, repetition, repeats = False, 3, None
+        a = Args()
+        self.assertEqual(common.repetitions(a), (0, 3))
+        self.assertEqual(common.counted_first(a), 3)
+        self.assertEqual(common.counted_for(a), 1)
+        a.repetition = None
+        self.assertEqual(list(common.repetitions(a)), [0, 1, 2, 3, 4, 5])
+        self.assertEqual(common.counted_first(a), 1)
+        self.assertIsNone(common.counted_for(a))
+
+    def test_a_continuation_pass_after_the_first_takes_pass_1s_window(self):
+        Obj = type('Obj', (), {})
+        obj = Obj()
+        obj.a = type('Args', (), dict(series_pass=2, out=Path('/results')))
+        obj.in_passes = lambda study: run.Run.in_passes(obj, study)
+        flags = run.Run.pass_flags(obj, 'continuation', 'E1')
+        self.assertEqual(flags, ['--repetition', '2', '--window-of', '/results/continuation/E1/pass-1'])
+        obj.a.series_pass = 1
+        self.assertEqual(run.Run.pass_flags(obj, 'continuation', 'E1'), ['--repetition', '1'])
+        obj.a.series_pass = None
+        self.assertEqual(run.Run.pass_flags(obj, 'continuation', 'E1'), [])
+
+
+
+class WholeStudies(unittest.TestCase):
+    # W902 (#984): terman and large-stiff are in the series' pass 1 only, run whole as W818 runs them (their own repetitions, folders and
+    # done records); the later passes skip them, and each pass's check names them as done in pass 1.
+    tearDown, drive, done = Units.tearDown, Units.drive, Units.done
+
+    def setUp(self):
+        Units.setUp(self)
+        (self.root / 'drivers/terman.py').write_text(FAKE)  # terman's own script, the same unit protocol
+
+    def make_reference(self):
+        for study in ('screen', 'terman'):
+            for unit in 'abc':
+                attempt = self.root / 'reference' / study / unit / 'attempt-001'
+                common.save(attempt / 'provenance.json', {})
+                common.save(attempt / 'runs.json', [dict(workload=unit, reuse_key=dict(v=1), engine='xppaut', row='run', repetition=k, value=k,
+                                                         wall_seconds=3.0, equal_work=True, valid=True) for k in range(1, 6)])
+                common.save(attempt / 'summary.json', [dict(workload=unit, engine=engine, row='run', wall_seconds_mean=2.085,
+                                                            wall_seconds_sample_sd=0.02, counted_repetitions=5)
+                                                       for engine in ('xppautx', 'xppautx-fd-1-diagram')])  # the fake's whole and pass rows
+                common.save(attempt.parent / common.DONE, dict(attempt='attempt-001'))
+
+    def test_pass_one_runs_terman_whole_and_the_later_passes_skip_it_and_the_checks_name_it(self):
+        self.make_reference()
+        reference = ['--reuse', str(self.root / 'reference'), '--study', 'screen', '--study', 'terman']
+        ran, message = self.drive('--pass', '1', *reference, check=False, times={u: [2.085, 0.02] for u in 'abc'})
+        self.assertIsNone(message, message)
+        self.assertTrue((self.out / 'terman/a/attempt-001').is_dir())  # terman runs in pass 1, as its own attempt
+        record = json.loads((self.out / 'terman/a/done.json').read_text())
+        self.assertEqual((record['attempt'], 'passes' in record), ('attempt-001', False))  # its own attempt, as W818 writes it
+        self.assertEqual(json.loads((self.out / 'pass-1.check.json').read_text())['whole'], {'terman/a': 'same', 'terman/b': 'same', 'terman/c': 'same'})
+        ran, message = self.drive('--pass', '2', *reference, check=False)
+        self.assertIsNone(message, message)
+        self.assertFalse((self.out / 'terman/a/pass-2').exists())  # pass 2 skips terman
+        self.assertEqual(len(ran), 3)  # only screen's three units ran
+        check = json.loads((self.out / 'pass-2.check.json').read_text())
+        self.assertEqual(sorted(check['whole']), ['terman/a', 'terman/b', 'terman/c'])
+        self.assertEqual(check['verdicts'], {'screen/a': 'same', 'screen/b': 'same', 'screen/c': 'same'})
+
+
+class ServerReport(unittest.TestCase):
+    # W902: server_report's timings are the series' passes pooled, not one pass's summary.json.
+    def test_the_timings_are_the_passes_pooled_and_a_short_series_says_so(self):
+        import server_report
+        scratch = tempfile.TemporaryDirectory(prefix='w902-server-')
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name)
+        for k in range(1, 6):
+            common.save(root / ('server/lecar/pass-%d/runs.json' % k), [dict(workload='lecar-n1', engine='xppautx_server', row='run', repetition=k,
+                                                                          per_run_seconds=float(k), startup_seconds=0.5, wall_seconds=float(k),
+                                                                          wall_per_point=float(k), equal_work=True, valid=True)])
+        common.save(root / 'server/lecar/done.json', dict(attempt='pass-5', passes=['pass-%d' % k for k in range(1, 6)]))
+        text = '\n'.join(server_report.unit_section('lecar', root / 'server/lecar/pass-5'))
+        self.assertIn('| xppautx_server | 3 |', text)  # the mean of the five passes' per-run seconds (1 to 5)
+        self.assertNotIn('Incomplete', text)
+        common.save(root / 'server/lecar/done.json', dict(attempt='pass-5', passes=['pass-%d' % k for k in range(1, 4)]))
+        text = '\n'.join(server_report.unit_section('lecar', root / 'server/lecar/pass-5'))
+        self.assertIn('Incomplete: 3 of 5 passes counted.', text)
 
 
 if __name__ == '__main__':
