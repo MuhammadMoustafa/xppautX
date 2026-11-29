@@ -1,6 +1,7 @@
 /* The TinyCC driver (W821): lowers the module to C (xpp_tcc_lower.cpp), gives TinyCC the external functions as symbols, compiles the
    text in memory and relocates it once; the number table is filled after relocation, since the text's data is only then placed. */
 #include "xpp_tcc.h"
+#include "xpp_tcc_internal.h"
 #include "../third_party/tinycc/libtcc.h"
 #include "xpp_mem.h"
 #include "native_functions.h"
@@ -74,6 +75,8 @@ Result<std::unique_ptr<Program>> Program::compile(const IrModule &module, Place 
     for (const Symbol &symbol : source->symbols) {
         if (tcc_add_symbol(compiler, symbol.name.c_str(), symbol.address) < 0) return state.failure("cannot add symbol " + symbol.name);
     }
+    if (const char *runtime = runtime_text(); runtime && tcc_compile_string(compiler, runtime) < 0)
+        return state.failure("cannot compile TinyCC's runtime routines");
     if (tcc_compile_string(compiler, source->text.c_str()) < 0) return state.failure("cannot compile source");
     /* Relocated exactly once, here: TinyCC exits on a second attempt. */
     if (tcc_relocate(compiler) < 0) return state.failure("cannot relocate compiled code");
