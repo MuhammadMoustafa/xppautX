@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'paper/benchmarks/comparison'))
 from common import done_attempts
-from final_report import (complete_check, compute, continuation_finding, equal_work_matches, gate_cell, incomplete, incomplete_banner,
+from final_report import (complete_check, compute, continuation_finding, equal_work_matches, first_passes, gate_cell, incomplete, incomplete_banner,
                           incomplete_rows, interpolate, jobs_text, memory_ratios, memory_text, normalized_view, profile, profile_spec, threads_text)
 
 
@@ -258,6 +258,16 @@ class Incomplete(unittest.TestCase):
         self.assertIsNone(complete_check([], interim=False))
         self.assertIsNone(complete_check(listed, interim=True))  # the interim look writes them, marked
         self.assertIn('an interim look', incomplete_banner(listed, interim=True))
+
+    def test_a_workloads_exclusion_records_are_read_from_one_pass(self):
+        # W933: every pass carries the same diverged/unavailable records; reading each pass found every group once per pass.
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            unit = Path(tmp) / 'python/episodic-euler'
+            for k in (1, 2):
+                (unit / f'pass-{k}/diverged').mkdir(parents=True)
+            (unit / 'done.json').write_text(json.dumps(dict(attempt='pass-2', passes=['pass-1', 'pass-2'])))
+            self.assertEqual(first_passes({'python': {'episodic-euler': unit / 'pass-2'}}), {'python': [unit / 'pass-1']})
 
 
 if __name__ == '__main__':

@@ -186,6 +186,11 @@ def summary_rows(folders, study):
     return out
 
 
+def first_passes(studies):
+    # W933: one folder per unit, its first pass: what sets a workload apart is the workload's, the same in every pass of a series.
+    return {s: [unit_passes(unit)[0] for unit in units.values()] for s, units in studies.items()}
+
+
 def exceptions(folders, final):
     """The ten historical groups, derived from records (not a list of reasons); a source is named from the results folder."""
     result = []
@@ -369,7 +374,7 @@ OWN_SECTIONS = ('terman', 'large-stiff', 'server')
 def compute(final, interim=False):
     studies = {s: done_attempts(final, s) for s in STUDIES}  # {study: {unit: its done attempt's folder}}
     folders = {s: [f for unit in units.values() for f in unit_passes(unit)] for s, units in studies.items()}  # a series' passes (W902)
-    unequal = exceptions(folders, final)
+    unequal = exceptions(first_passes(studies), final)
     rows = [r for s, fs in folders.items() if s not in OWN_SECTIONS for r in summary_rows(fs, s)]
     groups = defaultdict(list)
     for r in rows:
