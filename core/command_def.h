@@ -270,6 +270,9 @@ struct Command {
     /* the command run with none of its arguments picks a point on the diagram (autoX's Grab): the page sends such a row at once, its form
        left out, the arguments staying the ones scripts send; false for every other row */
     bool pick = false;
+    /* the row runs with no model open (the start screen, W232): the user's own settings, which are not a model's. The row's
+       handler refuses what does need one (a model folder's file), so the gate in ui_json.cpp only asks the row, never the arguments */
+    bool without_model = false;
 };
 
 /* The one file picked for a command; optional paths (Open model) have their own startup picker. */

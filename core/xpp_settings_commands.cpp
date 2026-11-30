@@ -41,6 +41,12 @@ settings::Target target_of(const Session &s, const Arguments &args)
     return {choice_index(settings::scope_names, scope) == static_cast<int>(settings::Scope::folder) ? settings::Scope::folder : settings::Scope::user, model_folder(s.model())};
 }
 
+/* a folder-scope command with no model open: the model folder's file is the model's, so it is refused (the user's file is the user's and needs none) */
+bool folder_without_model(const Session &s, const Arguments &args)
+{
+    return !s.model().loaded() && target_of(s, args).scope == settings::Scope::folder;
+}
+
 /* "group.key": "user" or "folder" for each key a file holds, a folder's winning (a key in neither is the default) */
 std::string sources_json(const settings::KeysSet &keys, bool effective)
 {
@@ -101,6 +107,7 @@ Result<std::string> configure_settings(Session &s, const Command &command, const
     const std::string group = args.get<std::string>(GROUP_KEY);
     if (files::serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
     if (group == "keymap") return fail(command.name, "the keymap is set by the keymap commands", place);
+    if (folder_without_model(s, args)) return fail(command.name, "No model is open: open one first (Open model)", place);
     const std::vector<std::pair<std::string, std::string>> given = args.map<std::string>(VALUES_KEY);
     if (given.empty()) return fail(command.name, "Give at least one value", place);
     std::vector<settings::Change> changes;
@@ -124,6 +131,7 @@ Result<std::string> reset_setting(Session &s, const Command &command, const Argu
     const std::string group = args.get<std::string>("group");
     const std::string key = args.get<std::string>("key");
     if (files::serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
+    if (folder_without_model(s, args)) return fail(command.name, "No model is open: open one first (Open model)", place);
     const Result<> saved = settings::reset_setting(*s.model().fs, target_of(s, args), group, key);
     if (!saved) return fail(command.name, saved.error().text(), place);
     apply_effective(s);
@@ -174,11 +182,11 @@ constexpr std::array ROWS = {
     Command{"settings.get", GET_ARGUMENTS, XPP_KIND_CONTROL, CommandCategory::Analysis, "Get settings", "",
             "The program's settings as they stand: the thread count and whether it is automatic, the log level and whether the log goes to the model folder's file, the colors, the page's, the update check, and where each key is set (user or folder; a key in neither has its default).", RESULT_GET, EVENTS_BROWSER, false, get_settings, {}, {}},
     Command{"settings.configure", CONFIGURE_ARGUMENTS, XPP_KIND_OPTION, CommandCategory::Analysis, "Configure settings", "",
-            "Set some values of one group of the user's settings.json, or of the model folder's .xppautx/settings.json with scope folder: each key with its value as JSON text, all checked, then written in one step, in place (the comments stay); the answer is the values as written.", RESULT_CONFIGURE, EVENTS_OPTIONS, false, configure_settings, {}, {}},
+            "Set some values of one group of the user's settings.json, or of the model folder's .xppautx/settings.json with scope folder: each key with its value as JSON text, all checked, then written in one step, in place (the comments stay); the answer is the values as written.", RESULT_CONFIGURE, EVENTS_OPTIONS, false, configure_settings, {}, {}, "read", ANY_FILE.data(), "", "", Feature::none, {}, "", "", "", false, true},
     Command{"settings.open_file", GET_ARGUMENTS_USER, XPP_KIND_VIEW, CommandCategory::Tools, "Open settings file", "",
             "Open the settings file the Settings window shows in the system's own program for it: the user's settings.json, or with scope folder the model folder's .xppautx/settings.json. The path is the program's own; a file that is not there yet is refused.", RESULT_OPEN_FILE, EVENTS_BROWSER, false, open_settings_file, {}, {}},
     Command{"settings.reset", RESET_ARGUMENTS, XPP_KIND_OPTION, CommandCategory::Analysis, "Reset a setting", "",
-            "Remove one key from the user's settings.json, or from the model folder's .xppautx/settings.json with scope folder: the setting is then the one below it (the user's, the default). The comments and the other keys stay.", RESULT_RESET, EVENTS_OPTIONS, false, reset_setting, {}, {}}};
+            "Remove one key from the user's settings.json, or from the model folder's .xppautx/settings.json with scope folder: the setting is then the one below it (the user's, the default). The comments and the other keys stay.", RESULT_RESET, EVENTS_OPTIONS, false, reset_setting, {}, {}, "read", ANY_FILE.data(), "", "", Feature::none, {}, "", "", "", false, true}};
 
 } // namespace
 

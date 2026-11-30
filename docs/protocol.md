@@ -541,7 +541,7 @@ for one with the dialog), so the start screen's button, a recent entry
 event after the start all reach it. A session with no model refuses every other command with the error
 "No model is open: open one first (Open model)", ending in `done` like any
 command, except `session.quit` (no question: there is nothing to save), `run.stop`,
-`help`, `answer`, `keymap.*` and `events.*` (accepted, nothing to send).
+`help`, `answer`, `keymap.*`, `events.*` (accepted, nothing to send) and `settings.configure` and `settings.reset` of the user's settings (scope user, the default: the page's theme and panels work on the start screen; scope folder needs a model and is refused).
 `--silent` with no file is the error "no model file was named", exit 1.
 
 ### A model that does not load

@@ -854,7 +854,9 @@ bool runs_without_model(const char *line)
         || name.starts_with("events.") || name.starts_with("update.") || is_abort(line)) /* W622: the check at opening runs on the start screen too */
         return true;
     if (is_cmd(line, "answer")) return true;
-    return false;
+    /* the user's own settings (the page's theme, panels): the row says it runs with no model; its handler refuses the model's part */
+    const xpp::command::Command *row = xpp::command::find(name);
+    return row && row->without_model;
 }
 
 /* a line that names no registry command: the protocol's own `set`, `file` and `answer`, or a line that is no command at

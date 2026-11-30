@@ -12721,6 +12721,17 @@ def check_start_screen():
             err = errors(evs)
             check('W232: %s needs a model: refused once, ending in done' % cmd['cmd'],
                   len(err) == 1 and 'No model is open' in err[0]['error'] and not [e for e in evs if e.get('ev') == 'session.state'], str(evs)[-300:])
+        # W937: the user's own settings (the page's theme) are accepted with no model open, and the model folder's file is refused
+        snd(cmd='settings.configure', group='page', values={'theme': '"dark"'})
+        evs, _ = col(is_done)
+        check('W937: settings.configure of the page group is ok with no model open, the value in the user\'s settings.json',
+              any(e.get('ev') == 'done' and e.get('status') == 'ok' for e in evs) and not errors(evs)
+              and '"dark"' in open(os.path.join(folder, 'settings.json'), encoding='utf-8').read(), str(evs)[-300:])
+        snd(cmd='settings.configure', group='page', values={'dock_hidden': 'true'}, scope='folder')
+        evs, _ = col(is_done)
+        err = errors(evs)
+        check('W937: settings.configure with scope folder is refused with no model: the model folder has no file',
+              len(err) == 1 and 'No model is open' in err[0]['error'] and 'dock_hidden' not in open(os.path.join(folder, 'settings.json'), encoding='utf-8').read(), str(evs)[-300:])
         check('W232: opening nothing wrote nothing', not os.path.exists(path), '')
         # a model opened from the screen: no question about saving, a new hello with no start
         snd(cmd='session.open_model', file=model)
