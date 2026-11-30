@@ -7,8 +7,9 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'paper/benchmarks/comparison'))
 from common import done_attempts
-from final_report import (complete_check, compute, continuation_finding, equal_work_matches, first_passes, gate_cell, incomplete, incomplete_banner,
-                          incomplete_rows, interpolate, jobs_text, memory_ratios, memory_text, normalized_view, profile, profile_spec, threads_text)
+from final_report import (METHOD_TEXT, MACHINE_INPUT, binary_rows, complete_check, compute, continuation_finding, equal_work_matches, first_passes,
+                          gate_cell, incomplete, incomplete_banner, incomplete_rows, interpolate, jobs_text, latex_table, machine_facts, memory_ratios,
+                          memory_text, method_html, method_inline, normalized_view, profile, profile_spec, quiet_rows, threads_text)
 
 
 class MatchedAccuracy(unittest.TestCase):
@@ -268,6 +269,75 @@ class Incomplete(unittest.TestCase):
                 (unit / f'pass-{k}/diverged').mkdir(parents=True)
             (unit / 'done.json').write_text(json.dumps(dict(attempt='pass-2', passes=['pass-1', 'pass-2'])))
             self.assertEqual(first_passes({'python': {'episodic-euler': unit / 'pass-2'}}), {'python': [unit / 'pass-1']})
+
+
+LSCPU = ('CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE MAXMHZ MINMHZ MHZ\n'
+         '0 0 0 0 0:0:0:0 yes 4800.0000 800.0000 4322.3418\n1 0 0 0 0:0:0:0 yes 4900.0000 800.0000 800.0000\n'
+         '2 0 0 1 1:1:1:0 yes 4800.0000 800.0000 4396.1729\n3 0 0 1 1:1:1:0 yes 4800.0000 800.0000 4396.1729\n'
+         '4 0 0 2 2:2:2:0 no - - -\n')
+
+
+def fake_record(head):
+    builds = {'xppaut-8.0': 'bbe5 gcc -O2', 'xppautX-' + head[:12]: head + ' xppautx WINDOW=0 RELEASE=1'}
+    return dict(cpu_model='i7 test', cpus_online=4, smt='on', governor='performance', turbo='on', kernel='7.0', os='Ubuntu test',
+                memory='MemTotal:       2097152 kB\nSwapTotal:       1048576 kB', lscpu_extended=LSCPU, scaling_driver='intel_pstate',
+                host='not-shown', uv='uv 0.10', python_project='Python 3.14', python_modules=['numpy==2.5.4', 'contourpy==1.4.0'],
+                compilers=dict(gcc='gcc 15', **{'g++': 'g++ 15'}, gfortran='gfortran 15', make='GNU Make 4.4'),
+                sources={'xppautX_head': head, 'xppautX_make': 'xppautx RELEASE=1', 'xppaut-8.0': {'commit': 'c021b51'},
+                         'auto-07p': {'commit': '44cc1c4', 'configure': '--enable-gui=no'}},
+                builds=builds)
+
+
+class MethodAndMachine(unittest.TestCase):
+    def test_the_method_text_has_its_machine_table_at_its_input_line_and_no_latex_left(self):
+        text = METHOD_TEXT.read_text(encoding='utf-8')
+        self.assertEqual(text.count(MACHINE_INPUT), 1)
+        html_text = method_html(text, '<TABLE/>')
+        self.assertEqual(html_text.count('<TABLE/>'), 1)
+        self.assertIn('<h3>The machine</h3>', html_text)
+        self.assertIn('<li>', html_text)
+        self.assertNotIn('\\', html_text)
+        self.assertNotIn('\\input', html_text)
+
+    def test_inline_latex_becomes_html_and_plain_text_is_escaped(self):
+        self.assertEqual(method_inline(r'10\% of \texttt{--pass 1} and \emph{x} at 50\,\textdegree{}C'),
+                         '10% of <code>--pass 1</code> and <em>x</em> at 50 &deg;C')
+        self.assertEqual(method_inline('a < b -- c~d & e_f'), 'a &lt; b &ndash; c&nbsp;d &amp; e_f')
+
+    def test_a_latex_table_escapes_its_cells(self):
+        tex = latex_table(['a'], [('100% of x_y',)], 'l')
+        self.assertIn(r'100\% of x\_y \\', tex)
+
+    def test_machine_facts_are_read_from_the_records_and_count_the_agreeing_ones(self):
+        records = [fake_record('a' * 40), fake_record('b' * 40), fake_record('a' * 40)]
+        facts = dict(machine_facts(records, [('xppautX-' + 'a' * 12, 'fdfe5c7455fe', 2)]))
+        self.assertEqual(facts['Cores and threads'], '2 cores, 4 threads, SMT on')
+        self.assertEqual(facts['Clock'], '800 to 4900 MHz (intel_pstate driver, turbo on, governor performance)')
+        self.assertEqual(facts['Memory'], '2.0 GiB RAM, 1.0 GiB swap')
+        self.assertEqual(facts['Records'], '3 machine records; 3 agree with the first on everything but the xppautX commit')
+        self.assertNotIn('not-shown', ' '.join(facts.values()))  # the host name is never in the report
+        self.assertIn('commit aaaaaaaa, built with make', facts['xppautX'].replace('aaaaaaaa', 'aaaaaaaa'))
+
+    def test_a_binary_is_named_by_the_done_records_that_ran_it(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for unit, folder in (('a', 'xppautX-53b8305f4e08'), ('b', 'xppautX-53b8305f4e08'), ('c', 'xppaut-8.0')):
+                (root / unit).mkdir()
+                binary = f'/build/{folder}/xppautX' if folder.startswith('xppautX') else f'/build/{folder}/xppaut'
+                (root / unit / 'done.json').write_text(json.dumps(dict(binaries={binary: 'fdfe5c7455feaaaa'})))
+            self.assertEqual(binary_rows(root), [('xppautX-53b8305f4e08', 'fdfe5c7455fe', 2)])
+
+    def test_the_quiet_machine_rows_count_the_records_and_the_checks_per_pass(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'screen' / 'amari').mkdir(parents=True)
+            (root / 'screen' / 'amari' / 'pass-1.competing.json').write_text(json.dumps(dict(competing_fraction=0.3, throttled={'cpu0': 5.0})))
+            (root / 'screen' / 'lecar').mkdir(parents=True)
+            (root / 'screen' / 'lecar' / 'pass-1.competing.json').write_text(json.dumps(dict(competing_fraction=0.1, stalled=[{}])))
+            (root / 'pass-1.check.json').write_text(json.dumps(dict(disturbed=[], slower=['x'], failed=[])))
+            self.assertEqual(quiet_rows(root), [('pass 1', 2, '0.30', 1, 1, 0, 1, 0)])
 
 
 if __name__ == '__main__':

@@ -3,6 +3,7 @@
 !*/
 !/.gitignore
 !/CHANGES-w354-rerun-fixes.md
+!/method-and-machine.tex
 !/gpu/*.py
 !/gpu/kernels/*.cu
 !/auto-jacobian/README.md

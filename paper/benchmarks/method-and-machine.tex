@@ -1,0 +1,61 @@
+% W936 (#1018) and W935 (#1017): the method and the machine, written once. The paper's section \input{}s this file, and the
+% comparison report's "Method & machine" tab is made from it (paper/benchmarks/comparison/final_report.py, method_html): the report
+% reads the subset of LaTeX used here (\subsection*, itemize, \texttt, \emph, \textbf, \%, \&, \_, \textdegree{}, ~ and --).
+% The machine table is not typed here: its one input line is written by final_report.py from the series' own records.
+
+\subsection*{The machine}
+
+Every timed row was measured on one desktop computer, and the table below describes it. Its values are read from the series' own
+records, never typed by hand: the machine record that each timed unit wrote beside its results (\texttt{pass-K.machine.json}), and
+the done record that names the xppautX binary the unit ran. The table says how many machine records agree with the first on every
+field but the xppautX commit, since a machine record takes that commit from the checkout when it is written. Each program is named
+by the commit or version it was built from and the flags it was built with: xppautX from its own commit, XPPAUT~8.0 from the 8.0
+source that xppautX was forked from, and AUTO-07p from its own source commit. The Python rows are the ones the earlier run measured
+(below). The quiet-machine table after the machine table is read from each pass's \texttt{pass-K.competing.json} and
+\texttt{pass-K.check.json}.
+
+\input{benchmarks/results/report-w718/data/machine-table}
+
+\subsection*{How a timed run waits for a quiet machine}
+
+Before each timed unit, \texttt{tools/comparison-setup.sh --ready} must pass. It checks that the CPU governor is
+\texttt{performance}, that the CPU package is at or below 50\,\textdegree{}C, and that no other process uses more than 10\% of a
+CPU over a half-second sample. A machine that is not ready is polled once a minute, and a run refuses to measure after 30
+minutes of a busy machine. Each timed row is pinned with \texttt{taskset} to physical cores (one hardware thread per core).
+
+While a unit runs, the run records the CPU that other processes used: the machine's busy CPU time over the unit minus the
+series' own, divided by the unit's wall time. It is kept in the unit's \texttt{.competing.json} with the largest users by name.
+Four guards then judge the unit:
+\begin{itemize}
+\item Competing CPU. A unit during which other processes used more than 0.5 CPUs over its whole wall time is disturbed.
+\item Stalls. A row of xppautX on one pinned CPU whose wall time passes its own CPU time by more than 0.5~s has waited off the
+CPU. A unit with such a row is disturbed, since a few milliseconds of competing CPU at a time do not move the unit's average.
+\item Throttling. The thermal-throttle counters of the pinned CPUs are read at the unit's start and end. Any growth is recorded.
+A throttled unit is judged like any other, and it is disturbed only when its verdict comes out slower, because throttling
+only lengthens times.
+\item Full clock. A row whose pinned CPUs were throttled while it ran, or whose fastest pinned core stayed below 1.5~GHz for a
+while, is timed again once \texttt{--ready} passes, at most three times, so a verdict reads rows of a cooled CPU.
+\end{itemize}
+A disturbed unit has no verdict and no record that a later run would read. It runs again once \texttt{--ready} passes, and two
+disturbed runs in a row stop the series with the reason.
+
+\subsection*{The series}
+
+The comparison is one series of five complete passes, run with \texttt{--pass 1} to \texttt{--pass 5}, each after the one before.
+Each pass runs one counted repetition of every unit, after that unit's warm-up run; a unit whose warm-up took over ten minutes
+is counted once. After each pass a check names the failed, disturbed, slower and flagged units, and the series stops before the
+next pass if any of them is not empty. The code was audited between pass 1 and pass 2 (architecture, duplication, quality and
+performance), and its findings were fixed before pass 2 ran. A timed pass starts only on a binary whose commit had a CI run that
+completed green on every job.
+
+The XPPAUT~8.0, AUTO-07p and Python rows were measured once, in the earlier run they were carried over from, and every later pass
+imports them by repetition index. Those programs did not change, so they are never run again: only xppautX's rows run in the
+series. A row's counted repetitions are its five passes; the summary of a row uses them, and the warm-up is never counted.
+
+\subsection*{What is not timed, and why}
+
+Two kinds of run in the report are untimed. Peak memory (\texttt{w591.py}) runs each row's own command under
+\texttt{/usr/bin/time}, which reports the child's maximum resident set; each row runs once and a second time to show the
+figure is stable. \texttt{extra\_runs.py} reruns the runs that left no data, and \texttt{overlays.py} plots every run's
+trajectory or diagram against xppautX's. Neither is a timing, so neither enters a speed-up. Every heavy job runs under a
+memory cap (\texttt{systemd-run} with \texttt{MemoryMax=12G}), so an out-of-memory kill stops that job and not the desktop.

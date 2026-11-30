@@ -77,6 +77,13 @@ STUDY_PROGRAMS.update(python=('xppaut', 'python'), continuation=('xppaut', 'auto
 PNG_DPI = 300  # a journal's minimum for line art at print size
 AGREEMENT_COLORS = {'found': '#b8ddb0', 'different': '#e66101', 'traced': '#b2abd2', 'unavailable': '#d9d9d9'}
 RATIO_LABEL = 'Other / xppautX wall time (above 1: xppautX faster)'
+METHOD_TEXT = HERE.parent / 'method-and-machine.tex'  # W936: the method and the machine, one text for the paper's section and the report's tab
+MACHINE_INPUT = r'\input{benchmarks/results/report-w718/data/machine-table}'  # the text's one input line: the machine table final_report.py writes
+LATEX_ESCAPES = {'\\': r'\textbackslash{}', '&': r'\&', '%': r'\%', '$': r'\$', '#': r'\#', '_': r'\_', '{': r'\{', '}': r'\}',
+                 '~': r'\textasciitilde{}', '^': r'\textasciicircum{}'}
+SUBSECTION = re.compile(r'\\subsection\*\{(.*)\}')
+LATEX_TEXT_ESCAPE = re.compile(r'\\([%&_])')
+METHOD_INLINE = re.compile(r'\\(texttt|emph|textbf)\{([^{}]*)\}|\\([%&_,])|\\textdegree\{\}|(?<!\\)~|--')
 
 
 def read(path):
@@ -1284,6 +1291,185 @@ def memory_text(integration, continuation):
             + '\n'.join(table) + '\n\nStart-up footprint (a run of next to nothing, one step for integration and five points for continuation; MiB, median over the study\'s workloads):\n\n' + '\n'.join(start) + '\n')
 
 
+def machine_records(final):
+    """W936: every timed unit's machine record of the series as (pass, record), in path order: read from the series, never typed by hand."""
+    paths = sorted(final.rglob('pass-*.machine.json'))
+    if not paths:
+        raise SystemExit(f'no pass-K.machine.json under {final}: the method and machine text reads the series\' own records')
+    return [(int(re.search(r'pass-(\d+)', p.name)[1]), read(p)) for p in paths]
+
+
+def lscpu_clocks(text):
+    """The lowest clock, the highest clock (MHz) and the physical core count of the online CPUs in a record's lscpu -e table."""
+    lines = [line.split() for line in text.splitlines() if line.strip()]
+    rows = [dict(zip(lines[0], line)) for line in lines[1:]]
+    online = [r for r in rows if r['ONLINE'] == 'yes']
+    return min(float(r['MINMHZ']) for r in online), max(float(r['MAXMHZ']) for r in online), len({(r['SOCKET'], r['CORE']) for r in online})
+
+
+def meminfo_gib(text, key):
+    """One /proc/meminfo line of a record (kB), in GiB."""
+    return int(re.search(rf'^{key}:\s+(\d+) kB', text, re.M)[1]) / 1024 ** 2
+
+
+def binary_rows(final):
+    """W936: the xppautX binaries the timed units ran, from their done records (each names the binary's folder and its sha256):
+    (folder, sha256 prefix, units). A machine record's xppautX commit is the checkout's HEAD when the record was taken, not the binary's."""
+    counts = Counter()
+    for done in final.rglob('done.json'):
+        for path, digest in (read(done).get('binaries') or {}).items():
+            if re.search(r'xppautX-[0-9a-f]+/xppautX$', path):
+                counts[(Path(path).parent.name, digest[:12])] += 1
+    return [(name, digest, n) for (name, digest), n in sorted(counts.items())]
+
+
+def machine_facts(records, binaries):
+    """W936: the machine table's (item, value) rows, from the first record and the binaries the units ran, and how many records agree
+    with the first on everything but the xppautX commit (the fields a series' records must share)."""
+    first = records[0]
+    low, high, cores = lscpu_clocks(first['lscpu_extended'])
+    modules = [m for m in first['python_modules'] if m.split('==')[0] in ('numpy', 'scipy', 'numba', 'matplotlib')]
+    compilers = first['compilers']
+    builds, sources = first['builds'], first['sources']
+
+    def flags(build):  # a build's record is its commit, then the command it was built with
+        return build.split(' ', 1)[1]
+
+    def signature(r):  # the xppautX commit is its own table (binary_rows): every other field must be the same in every record
+        sources = {k: v for k, v in r['sources'].items() if k not in ('xppautX_head', 'xppautX_make', 'xppautX_clean')}
+        builds = {k: v for k, v in r['builds'].items() if not k.startswith('xppautX-')}
+        return json.dumps([[r[k] for k in ('cpu_model', 'cpus_online', 'smt', 'governor', 'turbo', 'memory', 'os', 'kernel', 'compilers',
+                                           'python_modules')], sources, builds], sort_keys=True)
+    agree = sum(signature(r) == signature(first) for r in records)
+    facts = [
+        ('CPU', first['cpu_model']),
+        ('Cores and threads', f"{cores} cores, {first['cpus_online']} threads, SMT {first['smt']}"),
+        ('Clock', f"{low:.0f} to {high:.0f} MHz ({first['scaling_driver']} driver, turbo {first['turbo']}, governor {first['governor']})"),
+        ('Memory', f"{meminfo_gib(first['memory'], 'MemTotal'):.1f} GiB RAM, {meminfo_gib(first['memory'], 'SwapTotal'):.1f} GiB swap"),
+        ('Operating system', f"{first['os']}, kernel {first['kernel']}"),
+        ('C and C++ compilers', f"{compilers['gcc']}; {compilers['g++']}"),
+        ('Fortran compiler', compilers['gfortran']),
+        ('Make', compilers['make']),
+        ('Python', f"{first['python_project']} under {first['uv']}"),
+        ('Python packages', ', '.join(modules)),
+        ('xppautX', ' and '.join(f"commit {name[len('xppautX-'):][:8]}, built with make {builds[name].split(' ', 1)[1]}"
+                                 for name, _, _ in binaries)),
+        ('XPPAUT 8.0', f"commit {sources['xppaut-8.0']['commit'][:8]}, built with {flags(builds['xppaut-8.0'])}"),
+        ('AUTO-07p', f"commit {sources['auto-07p']['commit'][:8]}, configured with {sources['auto-07p']['configure']}"),
+        ('Records', f'{len(records)} machine records; {agree} agree with the first on everything but the xppautX commit'),
+    ]
+    return facts
+
+
+def quiet_rows(final):
+    """W936: each pass's quiet-machine record: the timed units' competing CPU, throttling and stalls (pass-K.competing.json beside
+    each unit), and the units the check of that pass disturbed, slowed or failed (pass-K.check.json at the series' root)."""
+    rows = []
+    for k in range(1, PASSES + 1):
+        competing = [read(p) for p in sorted(final.rglob(f'pass-{k}.competing.json'))]
+        check = final / f'pass-{k}.check.json'
+        if not competing and not check.exists():
+            continue
+        counted = read(check) if check.exists() else dict(disturbed=[], slower=[], failed=[])
+        rows.append((f'pass {k}', len(competing), f"{max((r['competing_fraction'] for r in competing), default=0):.2f}",
+                     sum(bool(r.get('throttled')) for r in competing), sum('stalled' in r for r in competing),
+                     len(counted['disturbed']), len(counted['slower']), len(counted['failed'])))
+    return rows
+
+
+def html_table(headers, rows):
+    head = ''.join(f'<th>{html.escape(str(h))}</th>' for h in headers)
+    body = ''.join('<tr>' + ''.join(f'<td>{html.escape(str(c))}</td>' for c in row) + '</tr>' for row in rows)
+    return f'<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+
+
+def latex_table(headers, rows, spec):
+    def cells(row):
+        return ' & '.join(''.join(LATEX_ESCAPES.get(c, c) for c in str(v)) for v in row) + r' \\'
+    lines = [rf'\begin{{tabular}}{{{spec}}}', r'\hline', cells(headers), r'\hline', *(cells(row) for row in rows), r'\hline', r'\end{tabular}']
+    return '\n'.join(lines) + '\n'
+
+
+def machine_tables(final):
+    """W936: the machine table and the quiet-machine table as LaTeX (the paper's \\input) and as HTML (the report's tab)."""
+    records = [r for _, r in machine_records(final)]
+    binaries = binary_rows(final)
+    facts, quiet = machine_facts(records, binaries), quiet_rows(final)
+    quiet_head = ('Pass', 'Records', 'Most CPU used by others (CPUs)', 'Throttled', 'Stalled', 'Disturbed', 'Slower', 'Failed')
+    binary_head = ('xppautX binary', 'sha256 (prefix)', 'Done records')
+    tex = (latex_table(['Item', 'Value'], facts, r'@{}p{0.27\linewidth}p{0.68\linewidth}@{}') + '\n\\textbf{xppautX binaries of the timed rows}\n\n'
+           + latex_table(binary_head, binaries, r'@{}lrr@{}') + '\n\\textbf{Quiet-machine record, per pass}\n\n'
+           + latex_table(quiet_head, quiet, r'@{}lrrrrrrr@{}'))
+    page = (html_table(['Item', 'Value'], facts) + '<p><b>xppautX binaries of the timed rows</b></p>' + html_table(binary_head, binaries)
+            + '<p><b>Quiet-machine record, per pass</b></p>' + html_table(quiet_head, quiet))
+    return tex, page
+
+
+def method_inline(text):
+    """One line of the method text from its LaTeX subset to HTML: the commands METHOD_INLINE names, every other character escaped."""
+    out, pos = [], 0
+    for m in METHOD_INLINE.finditer(text):
+        out.append(html.escape(text[pos:m.start()]))
+        if m[1]:
+            tag = {'texttt': 'code', 'emph': 'em', 'textbf': 'b'}[m[1]]
+            out.append(f'<{tag}>{html.escape(LATEX_TEXT_ESCAPE.sub(r"\1", m[2]))}</{tag}>')  # an argument's \_ is a plain _
+        elif m[3]:
+            out.append(' ' if m[3] == ',' else html.escape(m[3]))
+        elif m.group(0) == '--':
+            out.append('&ndash;')
+        elif m.group(0) == '~':
+            out.append('&nbsp;')
+        else:
+            out.append('&deg;')
+        pos = m.end()
+    out.append(html.escape(text[pos:]))
+    return ''.join(out)
+
+
+def method_html(text, table):
+    """W936: the shared method text as HTML: paragraphs, lists and sub-headings, and the machine table where its input line is."""
+    out, lines, listing = [], [], False
+
+    def flush():
+        if lines:
+            tag = 'li' if listing else 'p'
+            out.append(f'<{tag}>{method_inline(" ".join(lines))}</{tag}>')
+            lines.clear()
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith('%'):
+            flush()
+        elif line == MACHINE_INPUT:
+            flush()
+            out.append(table)
+        elif SUBSECTION.fullmatch(line):
+            flush()
+            out.append(f'<h3>{method_inline(SUBSECTION.fullmatch(line)[1])}</h3>')
+        elif line == r'\begin{itemize}':
+            flush()
+            listing = True
+            out.append('<ul>')
+        elif line == r'\end{itemize}':
+            flush()
+            listing = False
+            out.append('</ul>')
+        elif line.startswith(r'\item '):
+            flush()
+            lines.append(line[len(r'\item '):])
+        else:
+            lines.append(line)
+    flush()
+    return '\n'.join(out) + '\n'
+
+
+def write_method(out, final):
+    """W936: the machine table as LaTeX (the paper's input, data/machine-table.tex) and as HTML, and the shared method text as HTML
+    (data/method-and-machine.html, the report's tab), all from the series' own records."""
+    tex, table = machine_tables(final)
+    (out / 'machine-table.tex').write_text(tex, encoding='utf-8')
+    (out / 'method-and-machine.html').write_text(method_html(METHOD_TEXT.read_text(encoding='utf-8'), table), encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--final', type=Path, required=True)
@@ -1314,6 +1500,7 @@ def main():
     save(out / 'data/report.json', data)
     save(out / 'data/views.json', charts)
     save(out / 'data/coverage.json', data['coverage'])
+    write_method(out / 'data', final)
     static(charts, out / 'figures', data['ratio_limit'])
     # A figure not yet reviewed for the paper (W590) has its finding as a provisional caption.
     (out / 'figures/paper/README.md').write_text('# Paper figures\n\nEach figure is a PNG (300 dpi) with an SVG copy.\n\n' + ''.join(
