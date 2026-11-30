@@ -12,7 +12,8 @@ a{color:var(--link)}code{font-size:13px}
 .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [role=tabpanel]{padding-top:4px}[role=tabpanel][hidden]{display:none}
 .chart{background:var(--card);width:100%;min-height:300px;margin:12px 0;border-radius:6px}
-.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:80rem){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .wide{overflow-x:auto;max-width:100%}
 table{border-collapse:collapse;width:max-content;min-width:100%;font-size:13px;margin:8px 0}
 td,th{padding:6px;border:1px solid var(--edge);text-align:left;vertical-align:top;min-width:7em;overflow-wrap:anywhere}
@@ -23,7 +24,7 @@ button.inspect{font:inherit;font-size:12px;padding:3px 8px;background:var(--card
 details{margin:10px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
 dialog{background:var(--bg);color:var(--fg);width:min(1100px,92vw);max-height:90vh;overflow:auto;border:1px solid var(--edge)}
 img{max-width:100%;height:auto}
-@media(max-width:760px){body{padding:12px}h1{font-size:21px}.grid2{grid-template-columns:minmax(0,1fr)}.tabs{gap:4px}.tabs button{padding:6px 9px;font-size:14px}}
+@media(max-width:760px){body{padding:12px}h1{font-size:21px}.tabs{gap:4px}.tabs button{padding:6px 9px;font-size:14px}}
 </style>
 <h1>W718's comparison: xppautX against XPPAUT 8.0, AUTO-07p and Python</h1>
 <p class="note">Rebuilt from the series <code>w718-20261129b</code>, with no benchmark run. Each speed-up is <b>the other program's time ÷ xppautX's time</b>: above 1 means xppautX is faster. Program colours are the same on every tab.</p>
@@ -78,17 +79,11 @@ function drawAgreement(node,v){
  const traces=[{type:'heatmap',x:labels,y:ws,z:cells.map(row=>row.map(c=>states.indexOf(c?.state??'unavailable'))),zmin:-.5,zmax:states.length-.5,colorscale:scale,showscale:false,text:cells.map(row=>row.map(c=>c?.text??'')),texttemplate:'%{text}',textfont:{color:'#222',size:12},customdata:cells,hovertemplate:'%{y}<br>%{x}<br>%{text}<extra></extra>'},...states.map((s,i)=>({type:'scatter',mode:'markers',x:[null],y:[null],name:names[i],marker:{symbol:'square',size:12,color:D.agreement_colors[s]}}))];
  Plotly.react(node,traces,l,{responsive:true});node.on('plotly_click',e=>{const c=e.points[0].customdata;if(c)detail({study:'continuation',workload:c.workload,method:c.method,aggregated:!!v.aggregated});});
 }
-function drawRatioSummary(node,v){
- const models=[...new Set(v.records.map(r=>r.model))],l=layout(v.title),groups=[['xppaut','fd'],['auto07p','fd'],['auto07p','exact']];l.height=models.length*28+180;l.margin.l=220;l.xaxis={type:'log',title:{text:v.xlabel},dtick:'D2'};l.yaxis={autorange:'reversed'};l.shapes=[{type:'line',xref:'x',yref:'paper',x0:1,x1:1,y0:0,y1:1,line:{color:C.xppautx,dash:'dot'}}];
- const traces=groups.map(([p,m],i)=>{const rr=v.records.filter(r=>r.program===p&&r.method===m);return {type:'scatter',mode:'markers',name:N[p]+' '+m,x:rr.map(r=>r.ratio),y:rr.map(r=>r.model),marker:{color:C[p],symbol:['circle','square','triangle-up'][i],size:7},error_x:{type:'data',symmetric:false,array:rr.map(r=>r.ratio===null?null:r.high-r.ratio),arrayminus:rr.map(r=>r.ratio===null?null:r.ratio-r.low)},text:rr.map(r=>JSON.stringify(r)),hovertemplate:'%{text}<extra></extra>'};});
- const missing=v.records.filter(r=>r.ratio===null);traces.push({type:'scatter',mode:'markers',name:'No paired timing (including pilot-only)',x:missing.map(()=>1),y:missing.map(r=>r.model),marker:{symbol:'x',color:'#888',size:6},text:missing.map(r=>JSON.stringify(r)),hovertemplate:'%{text}<extra></extra>'});Plotly.react(node,traces,l,{responsive:true});
-}
-
 // One dot per program and workload: the speed-up (other / xppautX) on a log axis, the bar over the repetitions' range (W935).
 function dotChart(node,rows,o){
  const labels=[...new Set(rows.map(r=>r.label))];
- const l=layout(o.title);l.height=Math.max(320,labels.length*24+170);l.margin={l:Math.min(260,Math.round(node.clientWidth*.42)||260),r:30,t:40,b:90};
- l.xaxis={type:'log',title:{text:o.axis},dtick:'D2'};l.yaxis={type:'category',categoryorder:'array',categoryarray:labels,autorange:'reversed',automargin:true};
+ const w=node.clientWidth||1000,l=layout(o.title);l.height=Math.max(320,labels.length*24+170+(w<500?30:0));l.margin={l:Math.min(260,Math.round(w*.42)),r:30,t:w<500?80:50,b:w<500?110:90};l.legend={orientation:'h',x:0,y:1,yanchor:'bottom'};
+ l.xaxis={type:'log',title:{text:wrap(o.axis,w<500?26:90)},dtick:'D2'};l.yaxis={type:'category',categoryorder:'array',categoryarray:labels,autorange:'reversed',automargin:true};
  l.shapes=[{type:'line',xref:'x',yref:'paper',x0:1,x1:1,y0:0,y1:1,line:{color:C.xppautx,dash:'dot',width:2}}];
  const traces=Object.keys(N).filter(p=>p!=='xppautx'&&rows.some(r=>r.program===p)).map(p=>{const rr=rows.filter(r=>r.program===p);return {type:'scatter',mode:'markers',name:N[p],x:rr.map(r=>r.ratio),y:rr.map(r=>r.label),marker:{color:C[p],size:8},error_x:{type:'data',symmetric:false,array:rr.map(r=>r.high-r.ratio),arrayminus:rr.map(r=>r.ratio-r.low),color:C[p],thickness:1.5,width:4},text:rr.map(r=>r.hover),hovertemplate:'%{y}<br>%{text}<extra>%{fullData.name}</extra>'};});
  Plotly.react(node,traces,l,{responsive:true});
@@ -98,10 +93,11 @@ const mib=x=>x==null?'–':Number(x).toFixed(1)+' MiB';
 
 function renderSummary(){const b=body('summary');
  const overall=view('overview');if(overall)b.append(el('p',overall.title+'.'));
- tableInto(b,['Study','Timed groups','Pairs at equal work','xppautX faster in','Median speed-up (other ÷ xppautX)'],
-  T.headline.map(r=>[T.study_titles[r.study],r.groups,r.pairs,`${r.faster} of ${r.pairs}`,f2(r.median)]));
+ const t=tableInto(b,['Study','Other program','Timed pairs','xppautX faster in','Median speed-up'],
+  T.headline.map(r=>[T.study_short[r.study],N[r.program],r.pairs,`${r.faster} of ${r.pairs}`,f2(r.median)]));
+ t.querySelectorAll('tbody tr').forEach((tr,i)=>{tr.cells[0].title=T.study_titles[T.headline[i].study];});
  const acc=D.terman&&D.terman.acceptance;
- if(acc)note(b,`Terman's acceptance is untimed evidence and ${acc.passed?'passed':'did not pass'} (Continuation tab). A group is a study and method pair; a pair is a workload both programs ran at equal work.`);
+ if(acc)note(b,`Terman's acceptance is untimed evidence and ${acc.passed?'passed':'did not pass'} (Continuation tab). A pair is one workload and method both programs timed (the dots of the Speed tab); the Accuracy tab counts only those at equal work.`);
 }
 
 function renderSpeed(){const b=body('speed');
@@ -141,13 +137,13 @@ function renderScaling(){const b=body('scaling');
 
 function renderContinuation(){const b=body('continuation');
  note(b,'Cells show the comparison gate\'s own agree, traced, different or unavailable judgment. Finite-difference cells use the saved pilot gates; exact cells use converged.json\'s exact pilots. This is the gate\'s judgment, not an independent claim that a label is real.');
- const g=grid(b),skipped=[];
- for(const v of V.filter(v=>v.key==='continuation-time'||v.key.startsWith('continuation-time-'))){
-  if(v.kind==='ratio_summary'){if(v.records.some(r=>r.ratio!==null))drawRatioSummary(plotDiv(g),v);else skipped.push(v.key);}
-  else if(hasData(v))draw(plotDiv(g),v);else skipped.push(v.key);}
+ note(b,'Speed is on the Speed tab, where continuation shows both XPPAUT 8.0 and AUTO-07p.');
+ const skipped=[];
  for(const v of V.filter(v=>v.key==='continuation-agreement'||v.key.startsWith('continuation-labels-'))){
-  if(v.cells.some(c=>c.status!=='unavailable'))drawAgreement(plotDiv(g),v);else skipped.push(v.key);}
- if(skipped.length)note(b,`Not drawn, because they have no paired timing or gate judgment: ${skipped.join(', ')}.`);
+  if(v.cells.some(c=>c.status!=='unavailable'))drawAgreement(plotDiv(b),v);else skipped.push(v.key);}
+ if(skipped.length)note(b,`Not drawn, because they have no gate judgment: ${skipped.join(', ')}.`);
+ b.append(el('h3','Workloads that do not do equal work'));
+ tableInto(b,['Workloads','Programs','Reason','Evidence'],D.unequal.filter(r=>r.study==='continuation').map(r=>[r.workloads.join(', '),r.programs.map(p=>N[p]).join(', '),r.reason,r.sources.join(', ')]));
  b.append(el('h3','Terman acceptance (untimed)'));
  note(b,'Terman has acceptance and convergence readouts, not a timing series, so it has no speed-up and is not in the Speed tab.');
  const acc=(D.terman&&D.terman.acceptance)||{};

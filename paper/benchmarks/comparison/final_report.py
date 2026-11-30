@@ -46,6 +46,8 @@ STUDY_TITLES = {
     'scaling': 'Size scaling: Amari, Kuramoto and Morris-Lecar chains, N = 10 to 6400 variables',
     'continuation': 'Continuation (AUTO): equilibria, cycles, two-parameter curves',
 }
+STUDY_SHORT = {'screen': 'Model screen', 'modeldb': 'ModelDB motoneuron', 'research': 'Published neurons', 'izhikevich': 'Izhikevich',
+               'python': 'Python re-implementation', 'scaling': 'Size scaling', 'continuation': 'Continuation'}  # W935: a table cell's name; STUDY_TITLES is the long one
 PANEL_TITLES = {
     'single': 'Published and demo models,\neach at its own method', 'izhikevich': 'Izhikevich\n(28 models)',
     'python': 'Python\n(screen models)', 'continuation': 'Continuation\n(AUTO)',
@@ -1426,15 +1428,13 @@ def profile_table(matched):
     return rows
 
 
-def headline_rows(data):
-    """W935: the Summary tab's table, one row per study: its timed groups, its matched pairs at equal work, how many of them xppautX
-    is faster in and the median speed-up (other / xppautX), from the same matched pairs the Accuracy tab draws."""
+def headline_rows(speed):
+    """W935: the Summary tab's table, one row per study and other program: the timed pairs (the Speed tab's dots, so the two tabs
+    always agree), how many of them xppautX is faster in and the median speed-up (other / xppautX)."""
     rows = []
-    for study in dict.fromkeys(r['study'] for r in data['overview']):
-        pairs = [r['ratio'] for r in data['matched'] if r['study'] == study and r['ratio'] is not None]
-        groups = {(r['workload'], r['method']) for r in data['overview'] if r['study'] == study and r['cells']['xppautx']['row']}
-        rows.append(dict(study=study, groups=len(groups), pairs=len(pairs), faster=sum(v > 1 for v in pairs),
-                         median=float(np.median(pairs)) if pairs else None))
+    for study, program in dict.fromkeys((r['study'], r['program']) for r in speed):
+        ratios = [r['ratio'] for r in speed if r['study'] == study and r['program'] == program]
+        rows.append(dict(study=study, program=program, pairs=len(ratios), faster=sum(v > 1 for v in ratios), median=float(np.median(ratios))))
     return rows
 
 
@@ -1461,7 +1461,7 @@ def tab_data(data):
     speed = speed_rows(data['overview'])
     extra = data['extra']
     return dict(speed_axis=SPEED_AXIS, memory_axis=MEMORY_AXIS, speed=speed, speed_studies=[s for s in studies if any(r['study'] == s for r in speed)],
-                study_titles={s: STUDY_TITLES.get(s, s) for s in studies}, headline=headline_rows(data),
+                study_titles={s: STUDY_TITLES.get(s, s) for s in studies}, headline=headline_rows(speed), study_short=STUDY_SHORT,
                 profile_studies=profile_studies(data['matched']), profile_table=profile_table(data['matched']),
                 memory=memory_rows(extra['integration_memory'], extra['continuation_memory']),
                 threads=threads_series(extra['threads']), jobs=jobs_rows(extra['jobs'], extra['autox']),

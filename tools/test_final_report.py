@@ -372,11 +372,12 @@ class TabsAndSpeed(unittest.TestCase):
         self.assertNotIn('study screen', labels)
         self.assertEqual([row[2:] for row in profile_table(matched) if row[0] == 'study research'], [['2 of 2', '100%', '3.00']])
 
-    def test_the_summary_counts_the_timed_groups_and_the_pairs_where_xppautx_is_faster(self):
-        data = dict(overview=[dict(study='screen', workload='amari', method='euler', cells=dict(xppautx=dict(row=dict(time=1.))))],
-                    matched=[dict(study='screen', workload='amari', method='euler', program='xppaut', ratio=2.),
-                             dict(study='screen', workload='lecar', method='euler', program='xppaut', ratio=0.5)])
-        self.assertEqual(headline_rows(data), [dict(study='screen', groups=1, pairs=2, faster=1, median=1.25)])
+    def test_the_summary_counts_the_timed_pairs_per_study_and_other_program_like_the_speed_tab(self):
+        def row(program, ratio):
+            return dict(study='continuation', program=program, ratio=ratio)
+        speed = [row('xppaut', 2.), row('xppaut', 0.5), row('auto07p', 4.), row('auto07p', 3.), row('auto07p', 2.)]
+        self.assertEqual(headline_rows(speed), [dict(study='continuation', program='xppaut', pairs=2, faster=1, median=1.25),
+                                                dict(study='continuation', program='auto07p', pairs=3, faster=3, median=3.)])
 
     def test_a_memory_ratio_is_the_other_peak_over_xppautx(self):
         integration = [dict(study='screen', workload='amari', program='xppautx', row='run', runs=[dict(peak_kib=1024)]),

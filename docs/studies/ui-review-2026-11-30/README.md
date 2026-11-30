@@ -18,10 +18,12 @@ Decisions (from #1017, 2026-11-30):
 6. Method & machine: the text is shared with the paper's section (`paper/benchmarks/method-and-machine.tex`), the machine read
    from the series' records. Card W936.
 
-Pictures: `<tab>-<width>-<light|dark>.jpg`, the full page at each width. Each tab is one column of the page, so the pictures are
-long at phone width.
+Pictures: `<tab>-<width>-<light|dark>.jpg`, one viewport-height picture per tab at each width (390x844, 768x1024, 1280x800), light
+and dark; Speed, Memory & cores and Continuation also have `<tab>-chart-<width>-<light|dark>.jpg`, the first chart of the tab at
+full height. Each is a JPEG of at most 250 KB (the largest, the Engineering log at 1280, is 240 KB). Checked with a headless Chrome
+run: no horizontal page scroll at any width, every chart drawn, no script error, in both schemes.
 
-Sizes and cuts: each picture is the full page at its width, JPEG quality 45. The long tabs run to 0.5-1.7 MB, above the 100-200 KB
-aim: Speed, Memory & cores and Engineering log are long lists of charts and tables at every width. The capture stopped at 12000 px,
-so the Speed and Memory pictures at 390 and 768 px (and the Speed picture at 1280 px) end before their last chart. Checked with a
-headless Chrome run: no horizontal page scroll at any width, every chart drawn, no script error, in both schemes.
+Review fixes (2026-11-30): the Summary has one row per study and other program, counted from the Speed tab's own timed pairs (the
+Continuation row read 0 pairs before); the Summary's study cells are short names with the long one as a tooltip, so the table fits
+at 1280 px; the Continuation tab holds the gate matrix, the workloads that do not do equal work and Terman, and its speed is on the
+Speed tab (XPPAUT 8.0 and AUTO-07p as two colours); chart grids are one column below 80rem.
