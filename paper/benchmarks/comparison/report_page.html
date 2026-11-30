@@ -92,7 +92,8 @@ const secs=x=>x==null?'–':Number(x).toPrecision(3)+' s';
 const mib=x=>x==null?'–':Number(x).toFixed(1)+' MiB';
 
 function renderSummary(){const b=body('summary');
- const overall=view('overview');if(overall)b.append(el('p',overall.title+'.'));
+ const pairs=T.headline.reduce((n,r)=>n+r.pairs,0),faster=T.headline.reduce((n,r)=>n+r.faster,0);
+ b.append(el('p',`xppautX is faster in ${faster} of ${pairs} timed pairs.`));
  const t=tableInto(b,['Study','Other program','Timed pairs','xppautX faster in','Median speed-up'],
   T.headline.map(r=>[T.study_short[r.study],N[r.program],r.pairs,`${r.faster} of ${r.pairs}`,f2(r.median)]));
  t.querySelectorAll('tbody tr').forEach((tr,i)=>{tr.cells[0].title=T.study_titles[T.headline[i].study];});
