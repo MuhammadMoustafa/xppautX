@@ -76,7 +76,7 @@ ex=$(mktemp -d)
 find examples -name '*.odex' | sort | xargs -P"$JOBS" -I{} sh -c '
   f=$1; run=$2/$(echo "$f" | tr / _); mkdir -p "$run"
   cp "$(dirname "$f")"/* "$run"/ 2>/dev/null
-  cd "$run" && timeout 900 "$3" "$(basename "$f")" --silent > run.log 2>&1
+  cd "$run" && timeout -k "$KILL_GRACE_S" 900 "$3" "$(basename "$f")" --silent > run.log 2>&1
   echo "$? $f" >> "$2/status"' sh {} "$ex" "$wrap"
 echo "examples run: $(wc -l < "$ex/status"), exit codes: $(cut -d' ' -f1 "$ex/status" | sort -n | uniq -c | tr -s ' \n' ' ')"
 grep -E '^(99|124) ' "$ex/status" | sed 's/^99 /memcheck error: /; s/^124 /timed out: /'

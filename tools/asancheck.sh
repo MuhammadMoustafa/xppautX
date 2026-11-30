@@ -48,6 +48,12 @@ cd "$(dirname "$0")/.." || exit 1
 top=$PWD
 . tools/jobs.sh
 BASELINE=58fed7a175a635010b7698da91dc4e4c
+# The examples phase (W948). One sanitized model runs at most EXAMPLE_LIMIT_S
+# seconds (a Linux run takes a few; the limit leaves a slow runner room), and
+# the whole phase at most PHASE_LIMIT_S (about ten times its normal length on
+# CI's Windows runner, 3 minutes): a hang past either ends and is named.
+EXAMPLE_LIMIT_S=120
+PHASE_LIMIT_S=1800
 leaks=1
 bdir=build/asan
 skip_build=0
@@ -103,13 +109,16 @@ export XPP_CHECK_STDERR
 if [ $leaks -eq 1 ]; then
   export LSAN_OPTIONS="suppressions=$top/tools/lsan.supp:print_suppressions=0"
 fi
-if command -v timeout >/dev/null 2>&1; then
-  TMO=timeout
-elif command -v gtimeout >/dev/null 2>&1; then
-  TMO=gtimeout
-else
-  TMO=
-fi
+# coreutils' timeout (--version: never Windows' own timeout.exe, which only
+# waits); TMO runs one model, PHASE_TMO the examples phase as a whole (W948)
+TMO= PHASE_TMO=
+for tcmd in timeout gtimeout; do
+  if $tcmd --version >/dev/null 2>&1; then
+    TMO="$tcmd -k $KILL_GRACE_S"
+    PHASE_TMO="$tcmd -k $KILL_GRACE_S $PHASE_LIMIT_S"
+    break
+  fi
+done
 md5() {
   if command -v md5sum >/dev/null 2>&1; then md5sum | cut -d' ' -f1; else md5 -q; fi
 }
@@ -133,15 +142,45 @@ fi
 
 if has_phase examples; then
   # every example through xppautX --silent, sanitizers only (no output
-  # comparison, just their verdict); a model that does not run by itself
-  # exits non-zero without a report
+  # comparison, just their verdict). Each model runs under $TMO (its limit,
+  # then KILL after the grace), and the whole xargs under $PHASE_TMO, so a
+  # hang ends here (W948: a Windows shard hung 37 minutes and named nothing).
+  # A model that does not run by itself exits 1 without a report: that is
+  # not a failure. A timeout, a crash or a sanitizer's abort is one, and each
+  # failure is named with its log's last lines, as is any model the phase
+  # never finished.
   ex=$(mktemp -d)
-  find examples -name '*.odex' | sort | xargs -P"$JOBS" -I{} sh -c '
+  : > "$ex/status"
+  find examples -name '*.odex' | sort > "$ex/list"
+  $PHASE_TMO xargs -P"$JOBS" -I{} sh -c '
     f=$1; run=$2/$(echo "$f" | tr / _); mkdir -p "$run"
     cp "$(dirname "$f")"/* "$run"/ 2>/dev/null
-    cd "$run" && ${4:+$4 120} "$3" "$(basename "$f")" --silent > run.log 2>&1
-    echo "$? $f" >> "$2/status"' sh {} "$ex" "$top/$bin" "$TMO"
+    if [ -n "$4" ]; then tmo="$4 $5"; else tmo=; fi
+    cd "$run" && $tmo "$3" "$(basename "$f")" --silent > run.log 2>&1
+    echo "$? $f" >> "$2/status"' sh {} "$ex" "$top/$bin" "$TMO" "$EXAMPLE_LIMIT_S" < "$ex/list"
+  xst=$?
   echo "examples run: $(wc -l < "$ex/status"), exit codes: $(cut -d' ' -f1 "$ex/status" | sort -n | uniq -c | tr -s ' \n' ' ')"
+  bad=0
+  while read -r st f; do
+    case $st in 0|1) continue ;; esac
+    bad=$((bad + 1))
+    case $st in
+      124|137) why="timed out (limit $EXAMPLE_LIMIT_S s, then KILL after $KILL_GRACE_S s)" ;;
+      *) why="exit $st" ;;
+    esac
+    echo "EXAMPLE FAILED: $f: $why; last lines of its run.log:"
+    tail -20 "$ex/$(echo "$f" | tr / _)/run.log" 2>/dev/null | sed 's/^/  /'
+  done < "$ex/status"
+  cut -d' ' -f2- "$ex/status" | sort > "$ex/done"
+  for f in $(grep -vxF -f "$ex/done" "$ex/list"); do
+    bad=$((bad + 1))
+    echo "EXAMPLE NOT FINISHED: $f; last lines of its run.log (none if it never started):"
+    tail -20 "$ex/$(echo "$f" | tr / _)/run.log" 2>/dev/null | sed 's/^/  /'
+  done
+  case $xst in
+    124|137) echo "examples phase: its $PHASE_LIMIT_S s limit ended the xargs; the models above did not finish" ;;
+  esac
+  [ $bad -eq 0 ] && [ $xst -eq 0 ] || fail=1
   rm -rf "$ex"
 fi
 

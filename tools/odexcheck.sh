@@ -33,8 +33,8 @@ if [ "${1:-}" = --one ]; then
   rm -f "$run/output.dat" "$run"/*.odex
   base=$(basename "$f" .ode)
   tmo=
-  if timeout --version >/dev/null 2>&1; then tmo="timeout $tmo_s"
-  elif gtimeout --version >/dev/null 2>&1; then tmo="gtimeout $tmo_s"
+  if timeout --version >/dev/null 2>&1; then tmo="timeout -k $KILL_GRACE_S $tmo_s"
+  elif gtimeout --version >/dev/null 2>&1; then tmo="gtimeout -k $KILL_GRACE_S $tmo_s"
   fi
   why=
   run_model() {

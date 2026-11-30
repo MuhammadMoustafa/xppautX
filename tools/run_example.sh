@@ -26,6 +26,7 @@
 # else (macOS) the shared process-exit runner tools/run_timeout.py.
 set -u
 TIMEOUT_RUNNER=$(cd "$(dirname "$0")" && pwd)/run_timeout.py
+. "$(dirname "$0")/jobs.sh"
 
 # Shared with odexcheck: runtime errors can still produce baseline data.
 runtime_exit_ok() {
@@ -71,7 +72,7 @@ if timeout --version >/dev/null 2>&1; then tmo=timeout
 elif gtimeout --version >/dev/null 2>&1; then tmo=gtimeout
 fi
 if [ -n "$tmo" ]; then
-  [ -n "$copy_failed" ] || ( cd "$run" && exec "$tmo" "$timeout_s" "$bin" "$model" --silent >run.log 2>&1 ) || st=$?
+  [ -n "$copy_failed" ] || ( cd "$run" && exec "$tmo" -k "$KILL_GRACE_S" "$timeout_s" "$bin" "$model" --silent >run.log 2>&1 ) || st=$?
   [ "$st" -eq 124 ] && timed_out=1
 else
   [ -n "$copy_failed" ] || ( cd "$run" && exec uv run --locked python "$TIMEOUT_RUNNER" "$timeout_s" "$bin" "$model" --silent >run.log 2>&1 ) || st=$?
