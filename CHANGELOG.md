@@ -8,6 +8,16 @@ XPPAUT 8.0, area by area, is [docs/xppautx-vs-xppaut.md](docs/xppautx-vs-xppaut.
 the bugs found in XPPAUT itself are in [docs/xppaut-findings.md](docs/xppaut-findings.md).
 
 ## [Unreleased]
+
+## [0.1.0-beta.4] - 2026-11-30
+
+Fourth beta, two weeks after beta.3. It is the code W718's comparison measured: five complete timed passes against XPPAUT 8.0, AUTO-07p and Python, on binary 53b8305f, with one later fix to the core (W937, which lets the page's settings through with no model open). The largest changes:
+
+- **Native code in two tiers**: TinyCC compiles a model at once and MIR's code takes over for long runs; start-up is faster, array equations compile to one loop, and a model TinyCC refuses no longer hangs.
+- **autoX**: one worker pool kept across runs, collocation threads from a smaller mesh, faster short runs, a Run dialog for a person, every label type with its own mark, Follow all branches without repeats, and a torus curve's branch point and resonances found at any Newton tolerance.
+- **The page**: Open model, save and load open the file picker at once; "Save first?" follows one rule; the start screen follows the theme; notices cover no control; a run's end says what it found and what can be followed.
+- **Security**: the browser page's token comes from the system's random source, or xppautX does not start.
+
 - The page's settings are accepted with no model open: the start screen's theme toggle and the panels' settings (`settings.configure` and `settings.reset` of the user's settings.json) were refused with "No model is open", and the errors covered the page (W937 The page's settings are accepted with no model open, [#1020](https://github.com/MuhammadMoustafa/xppautX/issues/1020)); a model folder's setting (scope folder) still needs a model.
 - autoX's collocation uses its threads from a smaller mesh: workers start once dimension x dimension x mesh intervals x collocation points reaches 256 (was 1024), since W912's pool, kept across runs, made threads pay at every size measured (lecar's cycles 1.12x faster on 2 threads at 512); the numbers are the same at any thread count.
 - A model whose native code TinyCC refuses no longer hangs: the compile waited on its own lock while it threw away the refused code, and the run waited on the compile (W924 Windows unit tests hang in test_exact_jacobian since W895, [#1006](https://github.com/MuhammadMoustafa/xppautX/issues/1006)); the run now goes on with MIR's code or the interpreter, TinyCC's error logged once. On Windows TinyCC refused every model with a function whose stack frame is a page or more (mu26, motoneuron6c: "unresolved reference to '__chkstk'", its stack-probe routine, which a compile without TinyCC's runtime library lacked), so those models ran on the interpreter until MIR's code was built; TinyCC is now given the routine and compiles them.
