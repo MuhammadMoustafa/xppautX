@@ -132,13 +132,11 @@ const FLOWS = [
           await w.click('.run-form [data-autox-run]', 'the Run button');
           await w.wait(`!s.busy && !s.commandForm && dv.points.x.length > 10`, 'the equilibrium run to end', 120000);
         }},
-      {id: 'grab', does: 'Clicks Grab in the autoX toolbar, then Grab in its dialog with the fields empty (the point is picked on the diagram).',
-        sees: 'A pick bar asks which point to grab; Tab moves to a point and names its type.',
+      {id: 'grab', does: 'Clicks Grab in the autoX toolbar: the point is picked on the diagram, with no dialog (W878).',
+        sees: 'The grab banner, "Grab a point", with Take and Cancel; the point is taken with a click, or with the keys.',
         run: async w => {
           await w.registry('autox.grab');
-          await w.wait(`s.commandForm?.id === 'autox.grab' && !!document.querySelector('.registry-form button[type=submit]')`, 'the Grab dialog');
-          await w.click('.registry-form button[type=submit]', 'the Grab button of the dialog');
-          await w.wait(`s.ask?.kind === 'grab'`, 'the grab pick bar');
+          await w.wait(`s.ask?.kind === 'grab' && !!document.querySelector('.pick-bar[data-pick=grab]')`, 'the grab banner');
         }},
       {id: 'grab-hopf', does: 'Presses Tab until the Andronov-Hopf point is named, then Enter.',
         sees: 'The point is grabbed: the autoX info names the Hopf point, and the pick bar closes.',
@@ -186,15 +184,9 @@ const FLOWS = [
           await w.wait(`s.ask?.kind === 'file' && !!document.querySelector('.file-ask')`, 'the file picker');
         }},
       {id: 'reopen', does: 'Picks the saved session file.',
-        sees: 'A question: Open lecar.snapx? This model\'s data and diagram go. Save its session first? (Save session, Don\'t save).',
+        sees: 'No question: the session was just saved, so nothing is asked (W880). The saved session opens: the graph shows the 601-row series again.',
         run: async w => {
           await w.answer({file: w.saved});
-          await w.wait(`s.ask?.kind === 'choice' && /Save its session first/.test(s.ask.question)`, 'the leave question');
-        }},
-      {id: 'reopen-dont-save', does: 'Clicks Don\'t save (the session was just saved).',
-        sees: 'The saved session opens: the graph shows the 601-row series again.',
-        run: async w => {
-          await w.clickButton('Don\'t save', 'the Don\'t save button');
           await w.wait(`!!w.series && w.series.rows === 601 && !s.busy && !s.ask`, 'the reopened session\'s run', 60000);
         }},
     ]},
