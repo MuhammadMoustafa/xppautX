@@ -854,6 +854,11 @@ def unit_passes(folder):
     return [folder]
 
 
+def first_pass(folder):
+    # W929/W933: a unit's first pass: what a series keeps once per workload (its exclusion records, its repetition 1) is there.
+    return unit_passes(folder)[0]
+
+
 def pooled_repetitions(folders):
     # The counted repetitions of a unit's folders, each (row, repetition) once: a repeated one is an error naming both folders, never
     # counted twice. The warm-ups (repetition 0) are not counted and may repeat, one per pass.

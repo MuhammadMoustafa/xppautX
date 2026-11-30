@@ -28,7 +28,7 @@ import subprocess
 import sys
 import tempfile
 
-from common import REPO, done_attempts, environment, save, short_home
+from common import REPO, done_attempts, environment, first_pass, save, short_home
 from comparison_measure import run_foreground
 import auto_reference as reference
 import autoxcompare as comparison
@@ -69,15 +69,15 @@ def replay(row, scratch):
 
 
 def pooled_summary(units):
-    return [r for f in units for r in json.loads((f / 'summary.json').read_text())]
+    return [r for f in units if (f / 'summary.json').exists() for r in json.loads((f / 'summary.json').read_text())]  # an untimed unit writes none
 
 
 def rows(final, programs):
     found = []
     for study in STUDIES:
-        units = done_attempts(final, study).values()
+        units = [first_pass(u) for u in done_attempts(final, study).values()]  # W929: a series' repetition 1 is its first pass's
         timed = {(r['workload'], r['engine']): r.get('wall_seconds_mean') for r in pooled_summary(units) if r['row'] == 'run' and not r.get('sweep')}
-        for workload in sorted(p for f in units for p in (f / 'runs').iterdir()):
+        for workload in sorted(p for f in units if (f / 'runs').is_dir() for p in (f / 'runs').iterdir()):  # a unit with no run of its own (a ladder that never passes) has none
             rep = workload / '1'
             if not rep.is_dir():
                 continue  # the python study's diverged runs have only a warm-up: no timed row (their data is extra-runs/python)
@@ -171,7 +171,7 @@ def foreign_peak(a, d, program, inputs, scratch):
 
 
 def workloads(final):
-    units = list(done_attempts(final, 'continuation').values())
+    units = [first_pass(u) for u in done_attempts(final, 'continuation').values()]  # W929: one description per workload
     timed = {}
     for r in pooled_summary(units):
         if r['row'] == 'run' and r['wall_seconds_mean']:

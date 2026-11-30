@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import continuation
-from common import DONE, PASSES, STUDIES, done_attempts, pooled, save, unit_passes, unit_summaries_of
+from common import DONE, PASSES, STUDIES, done_attempts, first_pass, pooled, save, unit_passes, unit_summaries_of
 from integration import SCALING_CASES, effective_numerics, scaling_costs, screen
 
 # Okabe-Ito colours; identities stay fixed across every renderer and panel.
@@ -188,7 +188,7 @@ def summary_rows(folders, study):
 
 def first_passes(studies):
     # W933: one folder per unit, its first pass: what sets a workload apart is the workload's, the same in every pass of a series.
-    return {s: [unit_passes(unit)[0] for unit in units.values()] for s, units in studies.items()}
+    return {s: [first_pass(unit) for unit in units.values()] for s, units in studies.items()}
 
 
 def exceptions(folders, final):
