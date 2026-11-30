@@ -35,6 +35,7 @@
 !/auto/models/PY_S1Bf.ode
 !/auto/models/PY_S1Bf_bench.ode
 !/comparison/check.sh
+!/comparison/report_page.html
 !/comparison/common.py
 !/comparison/continuation.py
 !/comparison/integration.py

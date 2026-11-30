@@ -1083,119 +1083,13 @@ def page(data, charts, out):
     blob = json.dumps(dict(data=data, views=charts, colors=COLORS, names=NAMES, programs=STUDY_PROGRAMS), allow_nan=False).replace('<', '\\u003c')
     plotly = (HERE / 'plotly-3.3.1.min.js').read_text().replace('</script', '<\\/script')
     license_notice = '/*\n' + (HERE / 'plotly-LICENSE.txt').read_text() + '*/\n'
-    template = r'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>W583 final comparison — W589</title><style>
-:root{color-scheme:light dark;--bg:#fafafa;--fg:#222;--card:#fff;--edge:#bbb}@media(prefers-color-scheme:dark){:root{--bg:#181b20;--fg:#eee;--card:#242930;--edge:#666}}
-body{font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:1300px;margin:auto;padding:24px}h1,h2{line-height:1.2}a{color:#56a4e4}select,button{font:inherit;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--edge)}nav{position:sticky;top:0;background:var(--bg);padding:12px;z-index:10;border-bottom:1px solid var(--edge)}nav a{margin-right:18px}.chart{background:var(--card);min-height:350px;margin:18px 0}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:7px;border:1px solid var(--edge);text-align:left}td{overflow-wrap:anywhere}details{margin:10px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:500px;overflow:auto}img{max-width:100%;height:auto}.scroll{max-height:480px;overflow:auto}.note{border-left:4px solid #999;padding-left:14px}dialog{background:var(--bg);color:var(--fg);width:min(1100px,90vw);max-height:90vh;overflow:auto;border:1px solid var(--edge)}.close{float:right}section{scroll-margin-top:100px}.muted{opacity:.8}
-</style><h1>The frozen W583 comparison</h1><p>Rebuilt from the frozen results, without running a benchmark. All ratios are <b>other / xppautX</b>; above 1 means xppautX is faster. Blue favours xppautX, red favours the other program. Program colours are fixed throughout.</p>
-<nav><a href="#overview">Overview</a><a href="#profiles">Matched accuracy</a><a href="#normalized">Normalised curves</a><a href="#scaling">Scaling</a><a href="#continuation">Continuation</a><a href="#exceptions">Unequal work</a><a href="#issues">Issues</a><br>
-<label>Study <select id="study"></select></label> <label>Model <select id="model"></select></label> <label>Method <select id="method"></select></label> <button id="reset">Reset</button></nav>__INCOMPLETE__
-<p class="note">Time bands show the range of counted repetitions, excluding warm-up; ratios use conservative bounds (other minimum / xppautX maximum, other maximum / xppautX minimum), not confidence intervals. Large-stiff has mean ± sample SD because its summary stores SD. One-counted-run cases have no measured spread. Continuation selects the fastest equal-work variant separately within finite-difference and exact Jacobian groups; its selected engine and repetitions are retained in each cell. Integration time includes start-up; continuation time is the branch run. No timings of aborts are presented as completed work.</p>
-<section id="overview"><h2>Overview: where xppautX saves time</h2><p>Rows are grouped by study and method. Grey hatched cells have no comparable timing: hover for the reason. Click a cell or workload to inspect its data and overlays.</p><div id="heat" class="chart"></div><div id="inventory" class="scroll"></div></section>
-<section id="profiles"><h2>Matched accuracy means passing the equal-work gate</h2><p>Each completed pair uses its timed equal-work mean, other / xppautX. The screen tolerance is <b>__ATOL__ + __RTOL__ × |reference value|</b> at each value. The ladder selects each program's loosest tolerance that passes this gate; other integration studies use their saved equal-work gate (including the declared time-grid allowance, __TIMING__ of an output step, where applicable). Work-precision sweeps diagnose the same timed rows; no curve interpolation replaces a passed timing. Aborts, a ladder's “never”, and unavailable XPPAUT sizes remain in the denominator as “does not reach”, with their reasons below. Only programs run in a study enter its denominator. Terman's untimed acceptance evidence has no timing ratio. xppautX is the vertical reference at 1; curves show mean ratios, without shaded bounds.</p><p id="profile-count"></p><div id="profile" class="chart"></div><div id="profile-multiples"></div><details><summary>Study without timed profile rows</summary><div id="excluded"></div></details><div id="matched-table"></div></section>
-<section id="normalized"><h2>Relative curves retain each workload's shape</h2><p>One panel per program: faint curves and repetition-range bands, bold pointwise median and shaded 25–75% workload band. Each curve stops at its own sampled limits. The median and 25–75% band exist only where at least three curves have data, with gaps retained in both renderers and contributor counts exported. There are six timed tolerance sweeps, but only four workloads resolve changing error (the others are at an error floor); this is fewer than five informative sweeps, so this view is kept in the HTML/appendix and omitted from the curated paper set. Constant-error curves appear as vertical segments and contribute only at their exact sampled error, never across an invented width. Zero errors have no position on a log axis and stay in the data.</p><div id="normal-plots"></div></section>
-<section id="scaling"><h2>Scaling separates model size from solver cost</h2><p>Scaling's step, T and 2T runs are separated. These data contain one thread only, drawn solid; there is no measured thread-count scaling to invent. Large-stiff compares xppautX solvers only: line style distinguishes solvers while the program colour stays fixed. XPPAUT's unavailable large sizes remain in the overview and unequal-work table.</p><div id="scale-plots"></div></section>
-<section id="continuation"><h2>Continuation: comparison gate judgments and time</h2><p>Cells show the comparison gate's own <b>agree, traced, different, or unavailable</b> judgment. Finite-difference cells use the saved pilot gates; exact cells use converged.json's exact_pilots. Where a pilot gate was not saved, the existing continuation gate calls autoxcompare on saved outputs, without running a program or writing the frozen data. Matched-point counts come from distinct special-point measurements; traced cells retain the gate's causes, and different cells retain its own words. No second label matcher is used. This is the gate's judgment, not an independent claim that a label is real or spurious. Unavailable pilots and designed skips stay grey. Pilot-only setup/inherited descriptions without headline timing rows are retained and identified in the overview. Click cells for gate evidence, traced causes, skip reasons and overlays.</p><div id="continuation-plots"></div></section>
-<section id="exceptions"><h2>The ten groups that are not equal work</h2><p>Derived from diverged records, never-reaching ladders, unavailable models, unsupported/not-gated pilots, omitted reference runs and description skips. Grouping matches the historical report's section 5; each group expands to its individual workloads.</p><div id="unequal"></div></section>
-<section id="terman"><h2>Terman acceptance is untimed evidence</h2><p>This study has acceptance and convergence readouts, not a runs.json timing series. It is not in the time heatmap or matched profile.</p><details><summary>Acceptance, convergence and saved readouts</summary><pre id="terman-data"></pre></details></section>
-<details><summary>Every overlay and skipped overlay</summary><div id="all-overlays"></div></details>
-<section id="issues"><h2>Issues found and fixes made</h2><p>Cards from the earlier series and the final report are carried forward together. The roadmap supplies the recorded titles, issue links and status; candidate descriptions preserve the 2026-10-31 report's historical assessment.</p><div id="issue-list"></div></section>
-<section><h2>Reproducible numbers and paper figures</h2><p><a href="data/report.json">Complete report data</a> · <a href="data/views.json">Every chart's values</a> · <a href="data/coverage.json">Coverage and exclusions</a>. The figures/paper/ folder contains the curated PNG/SVG figure, with their captions in its README.md; figures/appendix/ holds the per-workload heatmaps, full branch panels and diagnostic views. All fonts are at least 7 pt at the saved 7 in width. Raw summary rows (including start-up) and selected engine identities are in report.json; the frozen input is never modified.</p><div id="paper-files"></div><details id="paper-section"><summary>Inspect the paper figure</summary><div id="paper-plots"></div></details><details><summary>Coverage</summary><pre id="coverage"></pre></details></section>
-<dialog id="detail"><button class="close" id="close">Close</button><h2 id="detail-title"></h2><p id="detail-incomplete" class="note" hidden></p><div id="detail-chart" class="chart"></div><div id="detail-overlays"></div><pre id="detail-data"></pre></dialog>
-<script>__PLOTLY__</script><script id="report-data" type="application/json">__DATA__</script><script>
-'use strict';const B=JSON.parse(document.getElementById('report-data').textContent),D=B.data,V=B.views,C=B.colors,N=B.names;
-const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let dark=matchMedia('(prefers-color-scheme: dark)').matches;
-function layout(title){return {title:{text:title,font:{size:16}},paper_bgcolor:'transparent',plot_bgcolor:'transparent',font:{color:dark?'#eee':'#222',size:12},margin:{l:90,r:40,t:70,b:85},legend:{orientation:'h'},hovermode:'closest'};}
-function table(target,headers,rows){$(target).innerHTML='<table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';}
-function options(id,values){$(id).innerHTML=['all',...new Set(values)].map(s=>'<option value="'+esc(s)+'">'+esc(s)+'</option>').join('');}
-options('study',D.inventory.map(r=>r.study));options('model',D.inventory.map(r=>r.model));options('method',D.inventory.map(r=>r.method));
-function chosen(r){return ($('study').value==='all'||r.study===$('study').value)&&($('model').value==='all'||(r.model??r.workload.split(/[/-]/)[0])===$('model').value)&&($('method').value==='all'||r.method===$('method').value);}
-const ratioLimit=D.ratio_limit;
-function drawHeat(node,v){
- const rows=v.rows,p=v.programs,labels=rows.map(r=>v.summary?r.method:r.workload+' / '+r.method);
- let l=layout(v.title+' (baseline: xppautX)');l.height=Math.max(350,rows.length*28+150);l.margin.l=v.summary?170:310;l.yaxis={autorange:'reversed'};
- const shapes=[],annotations=[];
- rows.forEach((r,i)=>p.forEach((prog,j)=>{const c=r.cells[prog];if(c.ratio===null){shapes.push({type:'rect',xref:'x',yref:'y',x0:j-.5,x1:j+.5,y0:i-.5,y1:i+.5,fillcolor:'#888',opacity:.3,line:{width:0}});annotations.push({x:j,y:i,text:'///',showarrow:false});}else if(v.summary){annotations.push({x:j,y:i,text:c.ratio.toPrecision(2)+'×; n='+c.count+'/'+c.total+'<br>['+c.minimum.toPrecision(2)+', '+c.maximum.toPrecision(2)+']',showarrow:false,font:{color:Math.abs(Math.log10(c.ratio))>.7*ratioLimit?'white':'#222'}});}}));l.shapes=shapes;l.annotations=annotations;
- const hover=rows.map(r=>p.map(p=>JSON.stringify(r.cells[p])));
- const traces=[{type:'heatmap',x:p.map(p=>N[p]),y:labels,z:rows.map(r=>p.map(p=>r.cells[p].ratio?Math.log10(r.cells[p].ratio):null)),zmin:-ratioLimit,zmax:ratioLimit,zmid:0,colorscale:[[0,'#b2182b'],[.5,'#f7f7f7'],[1,'#2166ac']],hoverongaps:false,text:hover,hovertemplate:'%{y}<br>%{x}<br>%{text}<extra></extra>',colorbar:{title:{text:'log10 ratio'}}},
- {type:'scatter',mode:'markers',x:rows.flatMap(()=>p.map(p=>N[p])),y:rows.flatMap((r,i)=>p.map(()=>labels[i])),marker:{opacity:0,size:30},text:hover.flat(),hovertemplate:'%{y}<br>%{x}<br>%{text}<extra></extra>',showlegend:false}];
- Plotly.react(node,traces,l,{responsive:true});if(!v.summary)node.on('plotly_click',e=>{const i=labels.indexOf(e.points[0].y);if(i>=0)detail(rows[i]);});
-}
-function heat(rows){$('heat').replaceChildren();for(const study of new Set(rows.map(r=>r.study))){const div=document.createElement('div');div.className='chart';$('heat').append(div);drawHeat(div,{rows:rows.filter(r=>r.study===study),programs:B.programs[study],title:D.findings[study]+' (all-study medians)'});}}
-function draw(node,v){let l=layout(v.title),tr=[];l.xaxis={title:{text:v.xlabel},type:v.xlog?'log':'category'};l.yaxis={title:{text:v.ylabel},type:v.ylog?'log':'linear'};
-if(!v.ylog)l.yaxis.range=[0,1.03];
-if(v.reference){l.shapes=[{type:'line',xref:'x',yref:'paper',x0:1,x1:1,y0:0,y1:1,line:{color:C.xppautx,dash:'dot',width:2}}];}
-if(v.xlog)l.xaxis.dtick='D2';if(v.ylog)l.yaxis.dtick='D2';
-for(const t of v.traces){const color=C[t.program],style=['solid','dash','dot','dashdot'][t.style??0];
-if(t.low){tr.push({x:t.x,y:t.low,type:'scatter',mode:'lines',line:{width:0,color},showlegend:false,hoverinfo:'skip'});tr.push({x:t.x,y:t.high,type:'scatter',mode:'lines',line:{width:0,color},fill:'tonexty',fillcolor:color+(t.faint?'0a':'26'),showlegend:false,hoverinfo:'skip'});}
-tr.push({x:t.x,y:t.bars?t.y.map(y=>y===null?null:y-1):t.y,name:t.name,type:t.bars?'bar':'scatter',base:t.bars?1:undefined,mode:'lines+markers',opacity:t.faint?.22:1,line:{color,width:t.faint?1:2,dash:style,shape:t.step?'hv':'linear'},marker:{color,size:t.faint?3:5},error_y:t.bars?{type:'data',symmetric:false,array:t.y.map((y,i)=>y===null?null:t.high[i]-y),arrayminus:t.y.map((y,i)=>y===null?null:y-t.low[i])}:undefined,connectgaps:false,showlegend:!t.faint&&t.legend!==false});}
-l.barmode='group';Plotly.react(node,tr,l,{responsive:true});}
-function panels(id,views){$(id).replaceChildren();for(const v of views){const div=document.createElement('div');div.className='chart';$(id).append(div);draw(div,v);}}
-function drawAgreement(node,v){
- const ws=[...new Set(v.cells.map(c=>c.workload))],cols=v.columns,labels=cols.map(([p,m])=>N[p]+' '+m),states=Object.keys(D.agreement_colors),names=['Agree (gate passed)','Different (gate failed)','Traced (gate passed)','Unavailable / designed skip'];
- let l=layout(v.title);l.height=Math.max(350,ws.length*28+180);l.margin.l=310;l.yaxis={autorange:'reversed'};
- const cells=ws.map(w=>cols.map(([p,m])=>v.cells.find(c=>c.workload===w&&c.program===p&&c.method===m)));
- const scale=states.flatMap((s,i)=>[[i/states.length,D.agreement_colors[s]],[(i+1)/states.length,D.agreement_colors[s]]]);
- const traces=[{type:'heatmap',x:labels,y:ws,z:cells.map(row=>row.map(c=>states.indexOf(c?.state??'unavailable'))),zmin:-.5,zmax:states.length-.5,colorscale:scale,showscale:false,text:cells.map(row=>row.map(c=>c?.text??'')),texttemplate:'%{text}',textfont:{color:'#222',size:12},customdata:cells,hovertemplate:'%{y}<br>%{x}<br>%{text}<extra></extra>'},...states.map((s,i)=>({type:'scatter',mode:'markers',x:[null],y:[null],name:names[i],marker:{symbol:'square',size:12,color:D.agreement_colors[s]}}))];
- Plotly.react(node,traces,l,{responsive:true});node.on('plotly_click',e=>{const c=e.points[0].customdata;if(c)detail({study:'continuation',workload:c.workload,method:c.method,aggregated:!!v.aggregated});});
-}
-function drawRatioSummary(node,v){
- const models=[...new Set(v.records.map(r=>r.model))],l=layout(v.title),groups=[['xppaut','fd'],['auto07p','fd'],['auto07p','exact']];l.height=models.length*28+180;l.margin.l=220;l.xaxis={type:'log',title:{text:v.xlabel},dtick:'D2'};l.yaxis={autorange:'reversed'};l.shapes=[{type:'line',xref:'x',yref:'paper',x0:1,x1:1,y0:0,y1:1,line:{color:C.xppautx,dash:'dot'}}];
- const traces=groups.map(([p,m],i)=>{const rr=v.records.filter(r=>r.program===p&&r.method===m);return {type:'scatter',mode:'markers',name:N[p]+' '+m,x:rr.map(r=>r.ratio),y:rr.map(r=>r.model),marker:{color:C[p],symbol:['circle','square','triangle-up'][i],size:7},error_x:{type:'data',symmetric:false,array:rr.map(r=>r.ratio===null?null:r.high-r.ratio),arrayminus:rr.map(r=>r.ratio===null?null:r.ratio-r.low)},text:rr.map(r=>JSON.stringify(r)),hovertemplate:'%{text}<extra></extra>'};});const missing=v.records.filter(r=>r.ratio===null);traces.push({type:'scatter',mode:'markers',name:'No paired timing (including pilot-only)',x:missing.map(()=>1),y:missing.map(r=>r.model),marker:{symbol:'x',color:'#888',size:6},text:missing.map(r=>JSON.stringify(r)),hovertemplate:'%{text}<extra></extra>'});Plotly.react(node,traces,l,{responsive:true});
-}
-function renderSpec(node,v){if(v.kind==='panels'){node.style.display='grid';node.style.gridTemplateColumns='repeat(2,minmax(0,1fr))';for(const panel of v.panels){const div=document.createElement('div');div.className='chart';node.append(div);renderSpec(div,panel);}}else if(v.kind==='heatmap')drawHeat(node,v);else if(v.kind==='agreement')drawAgreement(node,v);else if(v.kind==='ratio_summary')drawRatioSummary(node,v);else draw(node,v);}
-$('paper-section').ontoggle=()=>{if($('paper-section').open&&!$('paper-plots').children.length){for(const v of V.filter(v=>v.set==='paper')){const title=document.createElement('h3');title.textContent=v.key;$('paper-plots').append(title);const div=document.createElement('div');$('paper-plots').append(div);const img=document.createElement('img');img.src='figures/paper/'+v.key+'.png';img.alt=v.title;img.style.maxWidth='100%';div.append(img);}}};
-function detail(r){$('detail-title').textContent=r.study+' / '+r.workload+' / '+r.method;const missing=D.incomplete.filter(x=>x.study===r.study&&x.workload===r.workload);$('detail-incomplete').hidden=!missing.length;$('detail-incomplete').textContent=missing.map(x=>'Incomplete: '+x.program+' counted '+x.counted+' of '+x.passes+' passes.').join(' ');const curves=D.curves.filter(c=>c.study===r.study&&c.workload===r.workload);
-draw('detail-chart',{title:curves.length?'Work-precision: every timed rung':'No timed tolerance ladder for this workload',xlabel:'Maximum absolute error versus reference (model units)',ylabel:'Wall time (s)',xlog:true,ylog:true,traces:curves.map(c=>({name:N[c.program],program:c.program,x:c.points.map(p=>p.error),y:c.points.map(p=>p.time),low:c.points.map(p=>p.low),high:c.points.map(p=>p.high)}))});
-$('detail-overlays').replaceChildren();let figs=D.overlays.figures.filter(f=>f.study===r.study&&((r.aggregated&&f.workload.split('/')[0]===r.workload)||f.workload===r.study+'/'+r.workload||f.workload===r.workload||(f.workload===r.workload.split('/').slice(0,2).join('/')&&f.run===r.workload.split('/')[2])));
-for(const f of figs){let a=document.createElement('a');a.href='overlays/'+f.figure;let img=document.createElement('img');img.src=a.href;img.alt=[f.workload,f.program,f.quantity].join(' · ');img.loading='lazy';a.append(img);$('detail-overlays').append(a);}
-$('detail-data').textContent=JSON.stringify({large_stiff:r.study==='large-stiff'?D.large_stiff.filter(x=>x.family===r.model&&x.solver===r.method):undefined,terman:r.study==='terman'?D.terman:undefined,overview:D.overview.filter(x=>x.study===r.study&&(x.workload===r.workload||(r.aggregated&&x.workload.startsWith(r.workload+'/')))),matched:D.matched.filter(x=>x.study===r.study&&(x.workload===r.workload||(r.aggregated&&x.workload.startsWith(r.workload+'/')))),agreement:D.agreement.filter(x=>(x.workload===r.workload||(r.aggregated&&x.workload.startsWith(r.workload+'/')))&&x.method===r.method),gates:Object.fromEntries(Object.entries(D.gates).filter(([k])=>k.startsWith(r.workload.split('/').slice(0,2).join('/')+'/'))),excluded:D.unequal.filter(x=>x.study===r.study&&x.workloads.includes(r.workload)),curves},null,2);$('detail').showModal();}
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change',e=>{dark=e.matches;redraw();});
-$('close').onclick=()=>$('detail').close();
-function profileView(mm,title){
- const signature=[...new Set(mm.map(r=>r.study+'/'+r.workload))].sort().join('|');
- const v=D.filter_profiles[signature];
- return v?{...v,title:(title?title+' · ':'')+v.title}:{title:'No equal-work timing rows in this selection',xlabel:'Other / xppautX wall time',ylabel:'Fraction of workloads',xlog:true,ylog:false,traces:[]};
-}
-function redraw(){
- const rows=D.overview.filter(chosen),inventory=D.inventory.filter(chosen);heat(rows);
- $('inventory').innerHTML='<table><tr><th>Workload (click to inspect)</th><th>Study</th><th>Method</th></tr>'+inventory.map((r,i)=>'<tr><td><button data-row="'+i+'">'+esc(r.workload)+'</button></td><td>'+esc(r.study)+'</td><td>'+esc(r.method)+'</td></tr>').join('')+'</table>';
- $('inventory').querySelectorAll('button').forEach(b=>b.onclick=()=>detail(inventory[Number(b.dataset.row)]));
- const mm=D.matched.filter(chosen);
- draw('profile',profileView(mm,''));
- $('profile-count').textContent=new Set(mm.map(r=>r.study+'/'+r.workload)).size+' selected workloads; matched means the equal-work gate. '+mm.filter(r=>r.ratio===null).length+' program/workload cases do not reach or are unavailable; all stay in the denominator.';
- let multiples=[];
- for(const study of new Set(mm.map(r=>r.study)))multiples.push(profileView(mm.filter(r=>r.study===study),'Study: '+study));
- for(const method of new Set(mm.map(r=>r.method)))multiples.push(profileView(mm.filter(r=>r.method===method),'Method: '+method));
- panels('profile-multiples',multiples);
- let normal=[];
- for(const v of V.filter(v=>v.set==='appendix'&&v.key.startsWith('normalized-'))){const p=v.key.replace('normalized-',''),cc=D.curves.filter(c=>c.program===p&&chosen(c)),all=D.curves.filter(c=>c.program===p);if(!cc.length)continue;
- const names=new Set(cc.map(c=>c.workload));let traces=v.traces.filter(t=>names.has(t.name));
- if(cc.length===all.length)traces.push(...v.traces.filter(t=>t.population));
- normal.push({...v,title:N[p]+': '+cc.length+' selected curves; median needs 3 contributors',traces});}
- panels('normal-plots',normal);
- let scales=[];
- for(const v of V.filter(v=>v.set==='appendix'&&v.key.startsWith('scaling-'))){const [,family,kind]=v.key.split('-'),traces=v.traces.map(t=>{const indices=t.x.map((n,i)=>rows.some(r=>r.study==='scaling'&&r.workload===family+n+'-'+kind)?i:-1).filter(i=>i>=0);return {...t,x:indices.map(i=>t.x[i]),y:indices.map(i=>t.y[i]),low:indices.map(i=>t.low[i]),high:indices.map(i=>t.high[i])};}).filter(t=>t.x.length);if(traces.length)scales.push({...v,traces});}
- for(const v of V.filter(v=>v.set==='appendix'&&v.key.startsWith('large-stiff-'))){const family=v.key.split('-')[2],traces=v.traces.filter(t=>inventory.some(r=>r.study==='large-stiff'&&r.model===family&&r.method===t.name));if(traces.length)scales.push({...v,traces});}
- panels('scale-plots',scales);
- $('continuation-plots').replaceChildren();
- for(const original of V.filter(v=>v.set==='appendix'&&v.key.startsWith('continuation-'))){const method=original.key.split('-')[2],ws=new Set(rows.filter(r=>r.study==='continuation'&&r.method===method).map(r=>r.workload));let v;
- if(original.kind==='agreement'){const cells=original.cells.filter(c=>ws.has(c.workload));if(!cells.length)continue;v={...original,cells};}
- else{const traces=original.traces.map(t=>{const ix=t.x.map((w,i)=>ws.has(w)?i:-1).filter(i=>i>=0);return {...t,x:ix.map(i=>t.x[i]),y:ix.map(i=>t.y[i]),low:ix.map(i=>t.low[i]),high:ix.map(i=>t.high[i])};});if(!traces.some(t=>t.x.length))continue;v={...original,traces};}
- const div=document.createElement('div');div.className='chart';$('continuation-plots').append(div);if(v.kind==='agreement')drawAgreement(div,v);else draw(div,v);}
- table('matched-table',['Study','Workload','Program','Equal-work mean ratio','Coverage','Reason'],mm.map(r=>[r.study,r.workload,N[r.program],r.ratio,r.status,r.reason]));
-}
-for(const id of ['study','model','method'])$(id).onchange=redraw;$('reset').onclick=()=>{for(const id of ['study','model','method'])$(id).value='all';redraw();};
-table('excluded',['Study','Workload','Why excluded'],D.coverage.profile_exclusions.map(r=>[r.study,r.workload,r.reason]));
-table('unequal',['Study','Workloads','Programs','Reason','Evidence'],D.unequal.map(r=>[r.study,r.workloads.join(', '),r.programs.map(p=>N[p]).join(', '),r.reason,r.sources.join(', ')]));
-$('issue-list').innerHTML='<ul>'+D.history.cards.map(c=>'<li><b>'+esc(c.card)+'</b> '+c.roadmap.map(s=>esc(s).replace(/\[([^\]]+)\]\((https:\/\/github\.com\/[^)]+)\)/g,'<a href="$2">$1</a>')).join(' · ')+'</li>').join('')+'</ul><h3>Historical candidate assessment</h3><ul>'+D.history.candidates.map(c=>'<li><b>'+esc(c[0])+'</b> '+esc(c[1])+'</li>').join('')+'</ul>';
-$('all-overlays').innerHTML='<ul>'+D.overlays.figures.map(f=>'<li><a href="overlays/'+esc(f.figure)+'">'+esc([f.study,f.workload,f.run,f.program,f.quantity].filter(Boolean).join(' · '))+'</a></li>').join('')+'</ul><pre>'+esc(JSON.stringify(D.overlays.skipped,null,2))+'</pre>';
-$('paper-files').innerHTML='<ul>'+D.paper_files.map(f=>'<li><a href="'+esc(f)+'">'+esc(f)+'</a> · <a href="'+esc(f.replace('.png','.svg'))+'">SVG</a></li>').join('')+'</ul>';
-$('coverage').textContent=JSON.stringify(D.coverage,null,2);$('terman-data').textContent=JSON.stringify(D.terman,null,2);redraw();
-</script></html>'''
+    template = (HERE / 'report_page.html').read_text(encoding='utf-8')
+    method = (out / 'data' / 'method-and-machine.html').read_text(encoding='utf-8')  # write_method's: the same text as the paper's section
     banner = '<p class="note" id="incomplete-count">%s</p>' % html.escape(incomplete_banner(data['incomplete'], data['interim']))
-    (out / 'report.html').write_text(template.replace('__INCOMPLETE__', banner).replace('__PLOTLY__', license_notice + plotly).replace('__DATA__', blob).replace('__ATOL__', str(data['screen_tolerance']['atol'])).replace('__RTOL__', str(data['screen_tolerance']['rtol'])).replace('__TIMING__', str(data['screen_tolerance']['timing_fraction'])), encoding='utf-8')
+    page_text = (template.replace('__INCOMPLETE__', banner).replace('__TABS__', tab_bar()).replace('__METHOD__', method)
+                 .replace('__ATOL__', str(data['screen_tolerance']['atol'])).replace('__RTOL__', str(data['screen_tolerance']['rtol']))
+                 .replace('__PLOTLY__', license_notice + plotly).replace('__DATA__', blob))  # the data last: nothing of it is replaced
+    (out / 'report.html').write_text(page_text, encoding='utf-8')
 
 
 def extra_runs(final):
@@ -1218,26 +1112,32 @@ def threads_text(rows):
             f'The saved diagram is byte for byte the same at every thread count and repetition in {same} of {len(rows)} workloads.\n\n' + '\n'.join(table) + '\n\n')
 
 
-def jobs_text(jobs, autox):
-    """W592 part 2: N different jobs started together as separate processes under one HOME, against the same jobs one after another."""
-    table = ['| Jobs | N | Together (s) | One after another (s) | Throughput gain | Every result equals its run alone |', '|---|---|---|---|---|---|']
-    for r in jobs['rows']:
-        table.append(f"| Kuramoto (100), coupling k swept | {r['n']} | {r['concurrent']['mean']:.2f} | {r['sequential']['mean']:.2f} | {r['speedup']:.2f} | "
-                     f"{'yes' if r['concurrent_all_equal'] and r['sequential_all_equal'] else 'NO'} |")
+def jobs_rows(jobs, autox):
+    """W592 part 2 as rows: N different jobs started together (separate processes, one HOME) against the same jobs one after another."""
+    rows = [dict(jobs='Kuramoto (100), coupling k swept', n=r['n'], together=r['concurrent']['mean'], one_after_another=r['sequential']['mean'],
+                 gain=r['speedup'], equal=r['concurrent_all_equal'] and r['sequential_all_equal']) for r in jobs['rows']]
     for key, r in autox.items():
         if key.startswith('diff-') and 'concurrent' in r:
             n = int(key.rsplit('-N', 1)[1])
-            table.append(f"| PY_S1Bf AUTO, ParMin 200 to {(200, 400, 800, 1600)[n - 1]} pA | {n} | {r['concurrent']['wall']['mean']:.2f} | "
-                         f"{r['sequential']['wall']['mean']:.2f} | {r['speedup']:.2f} | "
-                         f"{'yes' if r['concurrent']['runs_equal'] == r['concurrent']['runs'] else 'NO'} |")
+            rows.append(dict(jobs=f"PY_S1Bf AUTO, ParMin 200 to {(200, 400, 800, 1600)[n - 1]} pA", n=n, together=r['concurrent']['wall']['mean'],
+                             one_after_another=r['sequential']['wall']['mean'], gain=r['speedup'],
+                             equal=r['concurrent']['runs_equal'] == r['concurrent']['runs']))
+    return rows
+
+
+def jobs_text(jobs, autox):
+    """W592 part 2: N different jobs started together as separate processes under one HOME, against the same jobs one after another."""
+    table = ['| Jobs | N | Together (s) | One after another (s) | Throughput gain | Every result equals its run alone |', '|---|---|---|---|---|---|']
+    for r in jobs_rows(jobs, autox):
+        table.append(f"| {r['jobs']} | {r['n']} | {r['together']:.2f} | {r['one_after_another']:.2f} | {r['gain']:.2f} | {'yes' if r['equal'] else 'NO'} |")
     return ('## xppautX on several cores: several runs at once (W592)\n\nN different jobs started together as separate xppautX processes, '
             'one user and one HOME, against the same jobs one after another (XPPAUT 8.0 and AUTO-07p are not rerun: their concurrent runs '
             'are known to break, docs/xppaut-findings.md finding 8).\n\n' + '\n'.join(table) + '\n\n')
 
 
-def memory_ratios(integration, continuation):
-    """Peak memory (KiB, the mean of a row's runs) per (study, workload, program), the other / xppautX ratio per workload, the
-    start-up footprints and the largest difference between a row's two runs."""
+def memory_peaks(integration, continuation):
+    """Peak memory (KiB, the mean of a row's runs) per (study, workload, program), the start-up footprints and the largest difference
+    between a row's two runs."""
     peak, startup, spread = {}, defaultdict(dict), 0.
     for r in integration:
         kib = [x['peak_kib'] for x in r['runs']]
@@ -1255,6 +1155,13 @@ def memory_ratios(integration, continuation):
             peak[('continuation', r['workload'] + '/' + r['mode'], r['program'])] = sum(kib) / len(kib)
     for program, kib in continuation['startup'].items():
         startup['continuation'][program] = [sum(kib) / len(kib)]
+    return peak, startup, spread
+
+
+def memory_ratios(integration, continuation):
+    """The other / xppautX ratio and the difference (MiB) per study and program, the start-up footprints and the largest difference
+    between a row's two runs (memory_peaks)."""
+    peak, startup, spread = memory_peaks(integration, continuation)
     ratios, differences = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list))
     for (study, workload, program), kib in peak.items():
         if program != 'xppautx' and (study, workload, 'xppautx') in peak:
@@ -1380,7 +1287,7 @@ def quiet_rows(final):
 def html_table(headers, rows):
     head = ''.join(f'<th>{html.escape(str(h))}</th>' for h in headers)
     body = ''.join('<tr>' + ''.join(f'<td>{html.escape(str(c))}</td>' for c in row) + '</tr>' for row in rows)
-    return f'<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+    return f'<div class="wide"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def latex_table(headers, rows, spec):
@@ -1462,6 +1369,105 @@ def method_html(text, table):
     return '\n'.join(out) + '\n'
 
 
+TABS = (('summary', 'Summary'), ('speed', 'Speed'), ('accuracy', 'Accuracy'), ('scaling', 'Scaling'), ('continuation', 'Continuation'),
+        ('memory', 'Memory &amp; cores'), ('method', 'Method &amp; machine'), ('log', 'Engineering log'))  # W935 (#1017): the page's tabs, in order
+SPEED_AXIS = 'Speed-up of xppautX (other time ÷ xppautX time)'
+MEMORY_AXIS = 'Peak memory of the other program ÷ xppautX (above 1: xppautX uses less)'
+MIN_PROFILE_WORKLOADS = 5  # a study's own matched-accuracy profile is drawn only with this many workloads; fewer become a table row
+
+
+def tab_bar():
+    """The page's tab list (role=tablist): one button per tab, the first selected by the page's script when no hash names another."""
+    buttons = ''.join(f'<button role="tab" id="tab-{key}" data-tab="{key}" aria-controls="panel-{key}" aria-selected="false" tabindex="-1">'
+                      f'{label}</button>' for key, label in TABS)
+    return f'<nav class="tabs" role="tablist" aria-label="Report sections">{buttons}</nav>'
+
+
+def speed_rows(overview):
+    """W935: the Speed tab's points, one per program and workload row with a timed ratio. The ratio is the other program's time over
+    xppautX's (above 1: xppautX is faster), its range the repetitions' bounds (overview cells' low and high), with both times in seconds."""
+    rows = []
+    for r in overview:
+        base = r['cells']['xppautx']['row']
+        for p, cell in r['cells'].items():
+            if p == 'xppautx' or cell['ratio'] is None or base is None:
+                continue
+            ratio = cell['ratio']
+            rows.append(dict(study=r['study'], workload=r['workload'], method=r['method'], program=p, ratio=ratio,
+                             low=cell['low'] if cell['low'] is not None else ratio, high=cell['high'] if cell['high'] is not None else ratio,
+                             seconds=cell['row']['time'], base_seconds=base['time']))
+    return sorted(rows, key=lambda x: (x['study'], x['workload'].lower(), x['method'], x['program']))
+
+
+def profile_studies(matched):
+    """The studies whose own matched-accuracy profile is drawn: those with at least MIN_PROFILE_WORKLOADS workloads (W935)."""
+    workloads = defaultdict(set)
+    for r in matched:
+        workloads[r['study']].add(r['workload'])
+    return [s for s in dict.fromkeys(r['study'] for r in matched) if len(workloads[s]) >= MIN_PROFILE_WORKLOADS]
+
+
+def profile_table(matched):
+    """W935: the profiles that are not charts (the studies with fewer workloads, and every method): per program, how many workloads
+    reach equal work, the share where xppautX is faster and the median speed-up (other / xppautX)."""
+    small = [s for s in dict.fromkeys(r['study'] for r in matched) if s not in profile_studies(matched)]
+    groups = [(f'study {s}', [r for r in matched if r['study'] == s]) for s in small]
+    groups += [(f'method {m}', [r for r in matched if r['method'] == m]) for m in dict.fromkeys(r['method'] for r in matched)]
+    rows = []
+    for label, subset in groups:
+        for p in ('xppaut', 'auto07p', 'python'):
+            selected = [r for r in subset if r['program'] == p]
+            if not selected:
+                continue
+            ratios = [r['ratio'] for r in selected if r['ratio'] is not None]
+            rows.append([label, NAMES[p], f'{len(ratios)} of {len(selected)}',
+                         f'{100 * sum(v > 1 for v in ratios) / len(ratios):.0f}%' if ratios else 'none',
+                         f'{float(np.median(ratios)):.2f}' if ratios else 'none'])
+    return rows
+
+
+def headline_rows(data):
+    """W935: the Summary tab's table, one row per study: its timed groups, its matched pairs at equal work, how many of them xppautX
+    is faster in and the median speed-up (other / xppautX), from the same matched pairs the Accuracy tab draws."""
+    rows = []
+    for study in dict.fromkeys(r['study'] for r in data['overview']):
+        pairs = [r['ratio'] for r in data['matched'] if r['study'] == study and r['ratio'] is not None]
+        groups = {(r['workload'], r['method']) for r in data['overview'] if r['study'] == study and r['cells']['xppautx']['row']}
+        rows.append(dict(study=study, groups=len(groups), pairs=len(pairs), faster=sum(v > 1 for v in pairs),
+                         median=float(np.median(pairs)) if pairs else None))
+    return rows
+
+
+def memory_rows(integration, continuation):
+    """W935: the Memory tab's points, one per program and workload with both peaks: the other program's peak resident memory over
+    xppautX's (above 1: xppautX uses less), with both in MiB."""
+    peak, _, _ = memory_peaks(integration, continuation)
+    rows = []
+    for (study, workload, program), kib in peak.items():
+        if program != 'xppautx' and (study, workload, 'xppautx') in peak:
+            base = peak[(study, workload, 'xppautx')]
+            rows.append(dict(study=study, workload=workload, program=program, ratio=kib / base, other_mib=kib / 1024, xppautx_mib=base / 1024))
+    return sorted(rows, key=lambda x: (x['study'], x['workload'], x['program']))
+
+
+def threads_series(rows):
+    """W935: the Threads chart's lines: autoX's speed-up over one thread at two and four threads, one line per workload and mode (W592)."""
+    return [dict(name=f"{r['workload']}/{r['mode']}", x=[1, 2, 4], y=[1., r['speedup_2'], r['speedup_4']]) for r in rows]
+
+
+def tab_data(data):
+    """W935: what the tabs draw and tabulate, computed once from the report's data (the page's script only lays it out)."""
+    studies = list(dict.fromkeys(r['study'] for r in data['overview']))
+    speed = speed_rows(data['overview'])
+    extra = data['extra']
+    return dict(speed_axis=SPEED_AXIS, memory_axis=MEMORY_AXIS, speed=speed, speed_studies=[s for s in studies if any(r['study'] == s for r in speed)],
+                study_titles={s: STUDY_TITLES.get(s, s) for s in studies}, headline=headline_rows(data),
+                profile_studies=profile_studies(data['matched']), profile_table=profile_table(data['matched']),
+                memory=memory_rows(extra['integration_memory'], extra['continuation_memory']),
+                threads=threads_series(extra['threads']), jobs=jobs_rows(extra['jobs'], extra['autox']),
+                sweep_workloads=data['coverage']['sweep_workloads'])
+
+
 def write_method(out, final):
     """W936: the machine table as LaTeX (the paper's input, data/machine-table.tex) and as HTML, and the shared method text as HTML
     (data/method-and-machine.html, the report's tab), all from the series' own records."""
@@ -1486,6 +1492,7 @@ def main():
     data['extra'] = extra_runs(final)
     data['history'] = issue_history()
     data['coverage'] = coverage(data)
+    data['tabs'] = tab_data(data)
     charts = views(data)
     data['paper_files'] = [f'figures/paper/{v["key"]}.png' for v in charts if v['set'] == 'paper']
     for directory in ('data', 'figures', 'overlays'):

@@ -2,12 +2,14 @@
 """W589: interpolation and profile checks, without benchmark processes."""
 from pathlib import Path
 import json
+import re
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'paper/benchmarks/comparison'))
 from common import done_attempts
-from final_report import (METHOD_TEXT, MACHINE_INPUT, binary_rows, complete_check, compute, continuation_finding, equal_work_matches, first_passes,
+from final_report import (METHOD_TEXT, MACHINE_INPUT, TABS, binary_rows, complete_check, headline_rows, memory_rows, profile_studies, profile_table,
+                          speed_rows, tab_bar, threads_series, compute, continuation_finding, equal_work_matches, first_passes,
                           gate_cell, incomplete, incomplete_banner, incomplete_rows, interpolate, jobs_text, latex_table, machine_facts, memory_ratios,
                           memory_text, method_html, method_inline, normalized_view, profile, profile_spec, quiet_rows, threads_text)
 
@@ -338,6 +340,53 @@ class MethodAndMachine(unittest.TestCase):
             (root / 'screen' / 'lecar' / 'pass-1.competing.json').write_text(json.dumps(dict(competing_fraction=0.1, stalled=[{}])))
             (root / 'pass-1.check.json').write_text(json.dumps(dict(disturbed=[], slower=['x'], failed=[])))
             self.assertEqual(quiet_rows(root), [('pass 1', 2, '0.30', 1, 1, 0, 1, 0)])
+
+
+def fake_cell(time, ratio=None, low=None, high=None):
+    return dict(row=None if time is None else dict(time=time), ratio=ratio, low=low, high=high)
+
+
+class TabsAndSpeed(unittest.TestCase):
+    def test_the_tabs_are_in_the_settled_order(self):
+        self.assertEqual([label for _, label in TABS], ['Summary', 'Speed', 'Accuracy', 'Scaling', 'Continuation', 'Memory &amp; cores',
+                                                        'Method &amp; machine', 'Engineering log'])
+        self.assertEqual(tuple(re.findall(r'data-tab="(\w+)"', tab_bar())), tuple(key for key, _ in TABS))
+        self.assertIn('role="tablist"', tab_bar())
+        self.assertEqual(tab_bar().count('role="tab"'), len(TABS))
+
+    def test_a_speed_ratio_is_the_other_time_over_xppautx_and_above_one_favours_xppautx(self):
+        base = dict(row=dict(time=2.))
+        overview = [dict(study='screen', workload='amari', method='euler', cells=dict(
+            xppautx=dict(row=base['row'], ratio=1., low=1., high=1.),
+            xppaut=fake_cell(9., 4.5, 4., 5.)))]
+        rows = speed_rows(overview)
+        self.assertEqual([(r['program'], r['ratio'], r['seconds'], r['base_seconds']) for r in rows], [('xppaut', 4.5, 9., 2.)])
+        self.assertGreater(rows[0]['ratio'], 1)
+
+    def test_a_study_with_too_few_workloads_gets_a_table_row_not_a_profile_chart(self):
+        matched = [dict(study='screen', workload=f'm{i}', method='euler', program='xppaut', ratio=2.) for i in range(5)]
+        matched += [dict(study='research', workload=w, method='stiff', program='xppaut', ratio=3.) for w in ('a', 'b')]
+        self.assertEqual(profile_studies(matched), ['screen'])
+        labels = [row[0] for row in profile_table(matched)]
+        self.assertIn('study research', labels)
+        self.assertNotIn('study screen', labels)
+        self.assertEqual([row[2:] for row in profile_table(matched) if row[0] == 'study research'], [['2 of 2', '100%', '3.00']])
+
+    def test_the_summary_counts_the_timed_groups_and_the_pairs_where_xppautx_is_faster(self):
+        data = dict(overview=[dict(study='screen', workload='amari', method='euler', cells=dict(xppautx=dict(row=dict(time=1.))))],
+                    matched=[dict(study='screen', workload='amari', method='euler', program='xppaut', ratio=2.),
+                             dict(study='screen', workload='lecar', method='euler', program='xppaut', ratio=0.5)])
+        self.assertEqual(headline_rows(data), [dict(study='screen', groups=1, pairs=2, faster=1, median=1.25)])
+
+    def test_a_memory_ratio_is_the_other_peak_over_xppautx(self):
+        integration = [dict(study='screen', workload='amari', program='xppautx', row='run', runs=[dict(peak_kib=1024)]),
+                       dict(study='screen', workload='amari', program='xppaut', row='run', runs=[dict(peak_kib=2048)])]
+        rows = memory_rows(integration, dict(rows=[], startup={}))
+        self.assertEqual([(r['program'], r['ratio'], r['other_mib'], r['xppautx_mib']) for r in rows], [('xppaut', 2., 2., 1.)])
+
+    def test_the_threads_chart_has_one_line_per_workload_and_mode_from_one_to_four_threads(self):
+        lines = threads_series([dict(workload='P1', mode='adaptive', speedup_2=1.6, speedup_4=2.5)])
+        self.assertEqual(lines, [dict(name='P1/adaptive', x=[1, 2, 4], y=[1., 1.6, 2.5])])
 
 
 if __name__ == '__main__':

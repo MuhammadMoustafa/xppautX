@@ -1,0 +1,216 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>W718 comparison: xppautX, XPPAUT, AUTO-07p, Python</title><style>
+:root{color-scheme:light dark;--bg:#fafafa;--fg:#222;--card:#fff;--edge:#bbb;--muted:#555;--link:#0b5cad;--accent:#0072B2}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181b20;--fg:#eee;--card:#242930;--edge:#666;--muted:#aab;--link:#56a4e4}}
+:root[data-theme="dark"]{--bg:#181b20;--fg:#eee;--card:#242930;--edge:#666;--muted:#aab;--link:#56a4e4}
+body{font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:1300px;margin:0 auto;padding:16px}
+h1{font-size:24px;line-height:1.2;margin:8px 0}h2{font-size:21px;margin:14px 0 6px}h3{font-size:17px;margin:20px 0 6px}
+a{color:var(--link)}code{font-size:13px}
+.tabs{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;gap:6px;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--edge)}
+.tabs button{font:inherit;padding:7px 12px;background:var(--card);color:var(--fg);border:1px solid var(--edge);border-radius:6px;cursor:pointer}
+.tabs button[aria-selected="true"]{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent);font-weight:600}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[role=tabpanel]{padding-top:4px}[role=tabpanel][hidden]{display:none}
+.chart{background:var(--card);width:100%;min-height:300px;margin:12px 0;border-radius:6px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.wide{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;width:max-content;min-width:100%;font-size:13px;margin:8px 0}
+td,th{padding:6px;border:1px solid var(--edge);text-align:left;vertical-align:top;min-width:7em;overflow-wrap:anywhere}
+p,li{overflow-wrap:anywhere}
+th{background:var(--card)}
+.note{border-left:4px solid #999;padding-left:12px;color:var(--muted)}
+button.inspect{font:inherit;font-size:12px;padding:3px 8px;background:var(--card);color:var(--fg);border:1px solid var(--edge);border-radius:4px;cursor:pointer}
+details{margin:10px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+dialog{background:var(--bg);color:var(--fg);width:min(1100px,92vw);max-height:90vh;overflow:auto;border:1px solid var(--edge)}
+img{max-width:100%;height:auto}
+@media(max-width:760px){body{padding:12px}h1{font-size:21px}.grid2{grid-template-columns:minmax(0,1fr)}.tabs{gap:4px}.tabs button{padding:6px 9px;font-size:14px}}
+</style>
+<h1>W718's comparison: xppautX against XPPAUT 8.0, AUTO-07p and Python</h1>
+<p class="note">Rebuilt from the series <code>w718-20261129b</code>, with no benchmark run. Each speed-up is <b>the other program's time ÷ xppautX's time</b>: above 1 means xppautX is faster. Program colours are the same on every tab.</p>
+__INCOMPLETE__
+__TABS__
+<section role="tabpanel" id="panel-summary" aria-labelledby="tab-summary"><h2>Summary</h2><div id="body-summary"></div></section>
+<section role="tabpanel" id="panel-speed" aria-labelledby="tab-speed" hidden><h2>Speed</h2><div id="body-speed"></div></section>
+<section role="tabpanel" id="panel-accuracy" aria-labelledby="tab-accuracy" hidden><h2>Accuracy</h2><div id="body-accuracy"></div></section>
+<section role="tabpanel" id="panel-scaling" aria-labelledby="tab-scaling" hidden><h2>Scaling</h2><div id="body-scaling"></div></section>
+<section role="tabpanel" id="panel-continuation" aria-labelledby="tab-continuation" hidden><h2>Continuation</h2><div id="body-continuation"></div></section>
+<section role="tabpanel" id="panel-memory" aria-labelledby="tab-memory" hidden><h2>Memory &amp; cores</h2><div id="body-memory"></div></section>
+<section role="tabpanel" id="panel-method" aria-labelledby="tab-method" hidden><h2>Method &amp; machine</h2><div class="method">__METHOD__</div>
+<h3>Reproducible numbers and paper figures</h3>
+<p><a href="data/report.json">Complete report data</a> · <a href="data/views.json">Every chart's values</a> · <a href="data/coverage.json">Coverage and exclusions</a> · <a href="data/machine-table.tex">Machine table (LaTeX)</a>. The figures/paper folder holds the curated PNG and SVG figures, with their captions in its README.md; figures/appendix holds the per-workload views.</p>
+<ul id="paper-files"></ul></section>
+<section role="tabpanel" id="panel-log" aria-labelledby="tab-log" hidden><h2>Engineering log</h2><div id="body-log"></div></section>
+<dialog id="detail"><button class="inspect" id="close">Close</button><h2 id="detail-title"></h2><p id="detail-incomplete" class="note" hidden></p><div id="detail-chart" class="chart"></div><div id="detail-overlays"></div><pre id="detail-data"></pre></dialog>
+<script>__PLOTLY__</script><script id="report-data" type="application/json">__DATA__</script><script>
+'use strict';const B=JSON.parse(document.getElementById('report-data').textContent),D=B.data,V=B.views,C=B.colors,N=B.names,T=D.tabs;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let dark=matchMedia('(prefers-color-scheme: dark)').matches;
+const view=key=>V.find(v=>v.key===key);
+const hasData=v=>Boolean(v.traces)&&v.traces.some(t=>t.y.some(y=>y!==null));
+const f2=x=>x==null?'–':Number(x).toFixed(2), s3=x=>x==null?'–':Number(x).toPrecision(3);
+// A chart's title breaks at spaces, so a phone's narrow chart keeps every word in view (Plotly does not wrap titles).
+function wrap(s,n=56){const out=[];let line='';for(const w of String(s??'').split(' ')){if(line&&(line+' '+w).length>n){out.push(line);line=w;}else line=line?line+' '+w:w;}if(line)out.push(line);return out.join('<br>');}
+function layout(title){return {title:{text:wrap(title),font:{size:15}},paper_bgcolor:'transparent',plot_bgcolor:'transparent',font:{color:dark?'#eee':'#222',size:12},margin:{l:90,r:40,t:95,b:85},legend:{orientation:'h'},hovermode:'closest'};}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;}
+function body(id){const b=$('body-'+id);b.replaceChildren();return b;}
+function note(parent,text){parent.append(el('p',text,'note'));}
+function plotDiv(parent){const d=el('div',null,'chart');parent.append(d);return d;}
+function grid(parent){const g=el('div',null,'grid2');parent.append(g);return g;}
+function tableInto(parent,headers,rows){const wrap=el('div',null,'wide'),t=el('table'),thead=el('thead'),tr=el('tr');for(const h of headers)tr.append(el('th',h));thead.append(tr);t.append(thead);const tb=el('tbody');
+ for(const r of rows){const row=el('tr');for(const c of r){const td=el('td');if(c&&typeof c==='object'&&c.button){const b=el('button',c.button,'inspect');b.onclick=c.onclick;td.append(b);}else td.textContent=c==null?'–':String(c);row.append(td);}tb.append(row);}
+ t.append(tb);wrap.append(t);parent.append(wrap);return wrap;}
+function detailsInto(parent,summary,fill){const d=el('details');d.append(el('summary',summary));fill(d);parent.append(d);}
+
+function draw(node,v){let l=layout(v.title),tr=[];l.xaxis={title:{text:v.xlabel},type:v.xlog?'log':'category'};l.yaxis={title:{text:v.ylabel},type:v.ylog?'log':'linear'};
+if(!v.ylog)l.yaxis.range=[0,1.03];
+if(v.reference){l.shapes=[{type:'line',xref:'x',yref:'paper',x0:1,x1:1,y0:0,y1:1,line:{color:C.xppautx,dash:'dot',width:2}}];}
+if(v.xlog)l.xaxis.dtick='D2';if(v.ylog)l.yaxis.dtick='D2';
+for(const t of v.traces){const color=C[t.program],style=['solid','dash','dot','dashdot'][t.style??0];
+if(t.low){tr.push({x:t.x,y:t.low,type:'scatter',mode:'lines',line:{width:0,color},showlegend:false,hoverinfo:'skip'});tr.push({x:t.x,y:t.high,type:'scatter',mode:'lines',line:{width:0,color},fill:'tonexty',fillcolor:color+(t.faint?'0a':'26'),showlegend:false,hoverinfo:'skip'});}
+tr.push({x:t.x,y:t.bars?t.y.map(y=>y===null?null:y-1):t.y,name:t.name,type:t.bars?'bar':'scatter',base:t.bars?1:undefined,mode:'lines+markers',opacity:t.faint?.22:1,line:{color,width:t.faint?1:2,dash:style,shape:t.step?'hv':'linear'},marker:{color,size:t.faint?3:5},error_y:t.bars?{type:'data',symmetric:false,array:t.y.map((y,i)=>y===null?null:t.high[i]-y),arrayminus:t.y.map((y,i)=>y===null?null:y-t.low[i])}:undefined,connectgaps:false,showlegend:!t.faint&&t.legend!==false});}
+l.barmode='group';Plotly.react(node,tr,l,{responsive:true});}
+function drawAgreement(node,v){
+ const ws=[...new Set(v.cells.map(c=>c.workload))],cols=v.columns,labels=cols.map(([p,m])=>N[p]+' '+m),states=Object.keys(D.agreement_colors),names=['Agree (gate passed)','Different (gate failed)','Traced (gate passed)','Unavailable / designed skip'];
+ let l=layout(v.title);l.height=Math.max(350,ws.length*28+180);l.margin.l=310;l.yaxis={autorange:'reversed'};
+ const cells=ws.map(w=>cols.map(([p,m])=>v.cells.find(c=>c.workload===w&&c.program===p&&c.method===m)));
+ const scale=states.flatMap((s,i)=>[[i/states.length,D.agreement_colors[s]],[(i+1)/states.length,D.agreement_colors[s]]]);
+ const traces=[{type:'heatmap',x:labels,y:ws,z:cells.map(row=>row.map(c=>states.indexOf(c?.state??'unavailable'))),zmin:-.5,zmax:states.length-.5,colorscale:scale,showscale:false,text:cells.map(row=>row.map(c=>c?.text??'')),texttemplate:'%{text}',textfont:{color:'#222',size:12},customdata:cells,hovertemplate:'%{y}<br>%{x}<br>%{text}<extra></extra>'},...states.map((s,i)=>({type:'scatter',mode:'markers',x:[null],y:[null],name:names[i],marker:{symbol:'square',size:12,color:D.agreement_colors[s]}}))];
+ Plotly.react(node,traces,l,{responsive:true});node.on('plotly_click',e=>{const c=e.points[0].customdata;if(c)detail({study:'continuation',workload:c.workload,method:c.method,aggregated:!!v.aggregated});});
+}
+function drawRatioSummary(node,v){
+ const models=[...new Set(v.records.map(r=>r.model))],l=layout(v.title),groups=[['xppaut','fd'],['auto07p','fd'],['auto07p','exact']];l.height=models.length*28+180;l.margin.l=220;l.xaxis={type:'log',title:{text:v.xlabel},dtick:'D2'};l.yaxis={autorange:'reversed'};l.shapes=[{type:'line',xref:'x',yref:'paper',x0:1,x1:1,y0:0,y1:1,line:{color:C.xppautx,dash:'dot'}}];
+ const traces=groups.map(([p,m],i)=>{const rr=v.records.filter(r=>r.program===p&&r.method===m);return {type:'scatter',mode:'markers',name:N[p]+' '+m,x:rr.map(r=>r.ratio),y:rr.map(r=>r.model),marker:{color:C[p],symbol:['circle','square','triangle-up'][i],size:7},error_x:{type:'data',symmetric:false,array:rr.map(r=>r.ratio===null?null:r.high-r.ratio),arrayminus:rr.map(r=>r.ratio===null?null:r.ratio-r.low)},text:rr.map(r=>JSON.stringify(r)),hovertemplate:'%{text}<extra></extra>'};});
+ const missing=v.records.filter(r=>r.ratio===null);traces.push({type:'scatter',mode:'markers',name:'No paired timing (including pilot-only)',x:missing.map(()=>1),y:missing.map(r=>r.model),marker:{symbol:'x',color:'#888',size:6},text:missing.map(r=>JSON.stringify(r)),hovertemplate:'%{text}<extra></extra>'});Plotly.react(node,traces,l,{responsive:true});
+}
+
+// One dot per program and workload: the speed-up (other / xppautX) on a log axis, the bar over the repetitions' range (W935).
+function dotChart(node,rows,o){
+ const labels=[...new Set(rows.map(r=>r.label))];
+ const l=layout(o.title);l.height=Math.max(320,labels.length*24+170);l.margin={l:Math.min(260,Math.round(node.clientWidth*.42)||260),r:30,t:40,b:90};
+ l.xaxis={type:'log',title:{text:o.axis},dtick:'D2'};l.yaxis={type:'category',categoryorder:'array',categoryarray:labels,autorange:'reversed',automargin:true};
+ l.shapes=[{type:'line',xref:'x',yref:'paper',x0:1,x1:1,y0:0,y1:1,line:{color:C.xppautx,dash:'dot',width:2}}];
+ const traces=Object.keys(N).filter(p=>p!=='xppautx'&&rows.some(r=>r.program===p)).map(p=>{const rr=rows.filter(r=>r.program===p);return {type:'scatter',mode:'markers',name:N[p],x:rr.map(r=>r.ratio),y:rr.map(r=>r.label),marker:{color:C[p],size:8},error_x:{type:'data',symmetric:false,array:rr.map(r=>r.high-r.ratio),arrayminus:rr.map(r=>r.ratio-r.low),color:C[p],thickness:1.5,width:4},text:rr.map(r=>r.hover),hovertemplate:'%{y}<br>%{text}<extra>%{fullData.name}</extra>'};});
+ Plotly.react(node,traces,l,{responsive:true});
+}
+const secs=x=>x==null?'–':Number(x).toPrecision(3)+' s';
+const mib=x=>x==null?'–':Number(x).toFixed(1)+' MiB';
+
+function renderSummary(){const b=body('summary');
+ const overall=view('overview');if(overall)b.append(el('p',overall.title+'.'));
+ tableInto(b,['Study','Timed groups','Pairs at equal work','xppautX faster in','Median speed-up (other ÷ xppautX)'],
+  T.headline.map(r=>[T.study_titles[r.study],r.groups,r.pairs,`${r.faster} of ${r.pairs}`,f2(r.median)]));
+ const acc=D.terman&&D.terman.acceptance;
+ if(acc)note(b,`Terman's acceptance is untimed evidence and ${acc.passed?'passed':'did not pass'} (Continuation tab). A group is a study and method pair; a pair is a workload both programs ran at equal work.`);
+}
+
+function renderSpeed(){const b=body('speed');
+ if(!T.speed_studies.length){note(b,'No speed-up is timed in this series.');return;}
+ note(b,'Each dot is one program on one workload. A dot right of the dotted line at 1 means xppautX is faster; the bar is the range over the counted repetitions. Hover for both times; the table under each chart lists them, and Inspect opens the workload.');
+ for(const s of T.speed_studies){const rows=T.speed.filter(r=>r.study===s);
+  b.append(el('h3',`${T.study_titles[s]} (${new Set(rows.map(r=>r.workload)).size} workloads)`));
+  dotChart(plotDiv(b),rows.map(r=>({label:r.workload+' / '+r.method,program:r.program,ratio:r.ratio,low:r.low,high:r.high,
+   hover:`xppautX ${secs(r.base_seconds)}; ${N[r.program]} ${secs(r.seconds)}; ratio ${s3(r.ratio)} (range ${s3(r.low)} to ${s3(r.high)})`})),{title:'',axis:T.speed_axis});
+  tableInto(b,['Workload','Method','xppautX (s)','Other program','Other (s)','Speed-up (other ÷ xppautX)','Workload detail'],
+   rows.map(r=>[r.workload,r.method,secs(r.base_seconds),N[r.program],secs(r.seconds),f2(r.ratio),{button:'Inspect',onclick:()=>detail(r)}]));
+ }
+}
+
+function renderAccuracy(){const b=body('accuracy');
+ note(b,'Each completed pair uses its timed equal-work mean, other / xppautX. The screen tolerance is __ATOL__ + __RTOL__ × |reference value| at each value. Aborts and unavailable sizes stay in the denominator as “does not reach”, with their reasons below. xppautX is the vertical reference at 1.');
+ const all=view('profile-all');if(all&&hasData(all))draw(plotDiv(b),all);
+ const g=grid(b);for(const s of T.profile_studies){const v=view('profile-study-'+s);if(v&&hasData(v))draw(plotDiv(g),v);}
+ b.append(el('h3','Profiles that are tables'));
+ note(b,'A study with fewer workloads than a profile needs, and every method, are tables: the share of workloads reaching equal work, where xppautX is faster and the median speed-up.');
+ tableInto(b,['Group','Program','Reach equal work','xppautX faster','Median speed-up (other ÷ xppautX)'],T.profile_table);
+ b.append(el('h3','Relative curves retain each workload\'s shape'));
+ const norm=V.filter(v=>v.key.startsWith('normalized-'));
+ if(norm.length){const ng=grid(b);for(const v of norm)draw(plotDiv(ng),v);}
+ else note(b,`This series has no work-precision sweep (${T.sweep_workloads} sweeps), so there are no normalised curves to draw.`);
+ b.append(el('h3','Workloads that do not do equal work'));
+ note(b,'Derived from diverged records, never-reaching ladders, unavailable models, unsupported pilots and omitted reference runs. Each group names its workloads and the evidence.');
+ tableInto(b,['Study','Workloads','Programs','Reason','Evidence'],D.unequal.map(r=>[r.study,r.workloads.join(', '),r.programs.map(p=>N[p]).join(', '),r.reason,r.sources.join(', ')]));
+ detailsInto(b,`Every matched pair (${D.matched.length} rows)`,d=>tableInto(d,['Study','Workload','Program','Equal-work mean ratio','Coverage','Reason'],D.matched.map(r=>[r.study,r.workload,N[r.program],f2(r.ratio),r.status,r.reason])));
+}
+
+function renderScaling(){const b=body('scaling');
+ note(b,'Scaling separates model size from solver cost: each panel is one family and one of the step, T and 2T runs, on the sizes both programs ran. These data have one thread, so no thread scaling is invented here.');
+ const g=grid(b);for(const v of V.filter(v=>v.key.startsWith('scaling-')))if(hasData(v))draw(plotDiv(g),v);
+ note(b,'Large-stiff (W930) joins this tab later: its size curves are pending.');
+}
+
+function renderContinuation(){const b=body('continuation');
+ note(b,'Cells show the comparison gate\'s own agree, traced, different or unavailable judgment. Finite-difference cells use the saved pilot gates; exact cells use converged.json\'s exact pilots. This is the gate\'s judgment, not an independent claim that a label is real.');
+ const g=grid(b),skipped=[];
+ for(const v of V.filter(v=>v.key==='continuation-time'||v.key.startsWith('continuation-time-'))){
+  if(v.kind==='ratio_summary'){if(v.records.some(r=>r.ratio!==null))drawRatioSummary(plotDiv(g),v);else skipped.push(v.key);}
+  else if(hasData(v))draw(plotDiv(g),v);else skipped.push(v.key);}
+ for(const v of V.filter(v=>v.key==='continuation-agreement'||v.key.startsWith('continuation-labels-'))){
+  if(v.cells.some(c=>c.status!=='unavailable'))drawAgreement(plotDiv(g),v);else skipped.push(v.key);}
+ if(skipped.length)note(b,`Not drawn, because they have no paired timing or gate judgment: ${skipped.join(', ')}.`);
+ b.append(el('h3','Terman acceptance (untimed)'));
+ note(b,'Terman has acceptance and convergence readouts, not a timing series, so it has no speed-up and is not in the Speed tab.');
+ const acc=(D.terman&&D.terman.acceptance)||{};
+ tableInto(b,['Acceptance','Value'],Object.entries(acc).filter(([,v])=>v===null||typeof v!=='object').map(([k,v])=>[k,String(v)]));
+ detailsInto(b,'Convergence and saved readouts',d=>{const p=el('pre');p.textContent=JSON.stringify(D.terman,null,2);d.append(p);});
+}
+
+function renderMemory(){const b=body('memory');
+ b.append(el('h3','Peak memory'));
+ note(b,'Peak resident memory of each program on each workload at its timed row\'s settings: one run and a second to show it is stable. Each dot is the other program\'s peak over xppautX\'s; the MiB are in the hover and the table.');
+ for(const s of [...new Set(T.memory.map(r=>r.study))]){const rows=T.memory.filter(r=>r.study===s);
+  b.append(el('h3',T.study_titles[s]||s));
+  dotChart(plotDiv(b),rows.map(r=>({label:r.workload,program:r.program,ratio:r.ratio,low:r.ratio,high:r.ratio,hover:`xppautX ${mib(r.xppautx_mib)}; ${N[r.program]} ${mib(r.other_mib)}; ratio ${s3(r.ratio)}`})),{title:'',axis:T.memory_axis});
+  tableInto(b,['Workload','Program','xppautX (MiB)','Other (MiB)','Other ÷ xppautX'],rows.map(r=>[r.workload,N[r.program],mib(r.xppautx_mib),mib(r.other_mib),f2(r.ratio)]));
+ }
+ b.append(el('h3','Threads in one AUTO run'));
+ note(b,'W617\'s run: W592 has not been rerun on this series\' binary, so the threads and jobs below are W617\'s numbers. One line per continuation workload: autoX\'s speed-up over one thread; the dashed line is ideal scaling.');
+ if(T.threads.length){const l=layout('autoX speed-up over one thread (W617\'s run)');l.xaxis={title:{text:'Threads in one AUTO run'},dtick:1,range:[.8,4.2]};l.yaxis={title:{text:'Speed-up over one thread'},rangemode:'tozero'};
+  const tr=T.threads.map(s=>({type:'scatter',mode:'lines+markers',name:s.name,x:s.x,y:s.y,line:{width:1.5},marker:{size:6}}));
+  tr.push({type:'scatter',mode:'lines',name:'Ideal scaling',x:[1,2,4],y:[1,2,4],line:{dash:'dash',color:'#888'}});
+  Plotly.react(plotDiv(b),tr,l,{responsive:true});}
+ else note(b,'No threads rows in this series.');
+ b.append(el('h3','Jobs at once'));
+ note(b,'N different jobs started together as separate processes, one user and one HOME, against the same jobs one after another (W617\'s run).');
+ tableInto(b,['Jobs','N','Together (s)','One after another (s)','Throughput gain','Every result equals its run alone'],T.jobs.map(r=>[r.jobs,r.n,f2(r.together),f2(r.one_after_another),f2(r.gain),r.equal?'yes':'NO']));
+}
+
+function renderLog(){const b=body('log');
+ note(b,'Cards from the earlier series and the final report, carried forward together. The roadmap supplies each card\'s title, issue link and status; the candidate descriptions keep the 2026-10-31 report\'s historical assessment.');
+ const ul=el('ul');for(const c of D.history.cards){const li=el('li');li.append(el('b',c.card),document.createTextNode(' '));const text=el('span');
+  text.innerHTML=c.roadmap.map(s=>esc(s).replace(/\[([^\]]+)\]\((https:\/\/github\.com\/[^)]+)\)/g,'<a href="$2">$1</a>')).join(' · ');li.append(text);ul.append(li);}
+ b.append(ul);
+ b.append(el('h3','Historical candidate assessment'));const cl=el('ul');for(const c of D.history.candidates){const li=el('li');li.append(el('b',c[0]),document.createTextNode(' '+c[1]));cl.append(li);}b.append(cl);
+}
+
+// Workload detail: the work-precision rungs, the overlays and the data behind one row (opened from a table's Inspect button).
+function detail(r){$('detail-title').textContent=r.study+' / '+r.workload+' / '+r.method;const missing=D.incomplete.filter(x=>x.study===r.study&&x.workload===r.workload);$('detail-incomplete').hidden=!missing.length;$('detail-incomplete').textContent=missing.map(x=>'Incomplete: '+x.program+' counted '+x.counted+' of '+x.passes+' passes.').join(' ');
+ const curves=D.curves.filter(c=>c.study===r.study&&c.workload===r.workload);
+ draw($('detail-chart'),{title:curves.length?'Work-precision: every timed rung':'No timed tolerance ladder for this workload',xlabel:'Maximum absolute error versus reference (model units)',ylabel:'Wall time (s)',xlog:true,ylog:true,traces:curves.map(c=>({name:N[c.program],program:c.program,x:c.points.map(p=>p.error),y:c.points.map(p=>p.time),low:c.points.map(p=>p.low),high:c.points.map(p=>p.high)}))});
+ $('detail-overlays').replaceChildren();
+ const figs=D.overlays.figures.filter(f=>f.study===r.study&&f.workload===r.workload);
+ for(const f of figs){const a=el('a');a.href='overlays/'+f.figure;const img=el('img');img.src=a.href;img.alt=[f.workload,f.program,f.quantity].join(' · ');img.loading='lazy';a.append(img);$('detail-overlays').append(a);}
+ $('detail-data').textContent=JSON.stringify({overview:D.overview.filter(x=>x.study===r.study&&x.workload===r.workload),matched:D.matched.filter(x=>x.study===r.study&&x.workload===r.workload),excluded:D.unequal.filter(x=>x.study===r.study&&x.workloads.includes(r.workload)),curves},null,2);
+ $('detail').showModal();}
+$('close').onclick=()=>$('detail').close();
+
+// The tabs (W935, #1017): role=tablist, arrow keys, the URL hash (#speed opens Speed); a tab draws the first time it is shown.
+const TAB_IDS=[...document.querySelectorAll('[role=tab]')].map(t=>t.dataset.tab);
+const renderers={summary:renderSummary,speed:renderSpeed,accuracy:renderAccuracy,scaling:renderScaling,continuation:renderContinuation,memory:renderMemory,log:renderLog};
+const painted=new Set();
+function paint(id){const fn=renderers[id];if(!fn)return;try{fn();}catch(e){$('body-'+id).append(el('p','This part could not be drawn: '+e.message,'note'));}painted.add(id);}
+function resizeCharts(id){for(const d of document.querySelectorAll('#panel-'+id+' .chart'))if(d._fullLayout)Plotly.Plots.resize(d);}
+function show(id,focus){if(!TAB_IDS.includes(id))id='summary';
+ for(const t of document.querySelectorAll('[role=tab]')){const on=t.dataset.tab===id;t.setAttribute('aria-selected',on?'true':'false');t.tabIndex=on?0:-1;if(on&&focus)t.focus();}
+ for(const p of document.querySelectorAll('[role=tabpanel]'))p.hidden=p.id!=='panel-'+id;
+ if(painted.has(id))resizeCharts(id);else paint(id);
+ if(location.hash!=='#'+id)history.replaceState(null,'','#'+id);}
+for(const t of document.querySelectorAll('[role=tab]')){t.addEventListener('click',()=>show(t.dataset.tab,false));
+ t.addEventListener('keydown',e=>{const i=TAB_IDS.indexOf(t.dataset.tab);let j=null;
+  if(e.key==='ArrowRight')j=(i+1)%TAB_IDS.length;else if(e.key==='ArrowLeft')j=(i+TAB_IDS.length-1)%TAB_IDS.length;else if(e.key==='Home')j=0;else if(e.key==='End')j=TAB_IDS.length-1;
+  if(j!==null){e.preventDefault();show(TAB_IDS[j],true);}});}
+addEventListener('hashchange',()=>show(location.hash.slice(1),false));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',e=>{dark=e.matches;for(const id of painted)paint(id);});
+$('paper-files').replaceChildren(...D.paper_files.map(f=>{const li=el('li');const a=el('a',f);a.href=f;li.append(a);return li;}));
+show(location.hash.slice(1),false);
+</script></html>
