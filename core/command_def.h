@@ -84,6 +84,9 @@ constexpr Bound session_quantity(const char *name, double (*of)(const Session &)
 /* the file filter that takes any file: a command's file_wild unless it names its own */
 inline constexpr std::string_view ANY_FILE = "*";
 
+/* the error of a command that needs a model while none is open (the start screen, W232) */
+inline constexpr const char *NO_MODEL_OPEN = "No model is open: open one first (Open model)";
+
 struct Argument {
     const char *name;
     Type type;

@@ -107,7 +107,7 @@ Result<std::string> configure_settings(Session &s, const Command &command, const
     const std::string group = args.get<std::string>(GROUP_KEY);
     if (files::serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
     if (group == "keymap") return fail(command.name, "the keymap is set by the keymap commands", place);
-    if (folder_without_model(s, args)) return fail(command.name, "No model is open: open one first (Open model)", place);
+    if (folder_without_model(s, args)) return fail(command.name, NO_MODEL_OPEN, place);
     const std::vector<std::pair<std::string, std::string>> given = args.map<std::string>(VALUES_KEY);
     if (given.empty()) return fail(command.name, "Give at least one value", place);
     std::vector<settings::Change> changes;
@@ -131,7 +131,7 @@ Result<std::string> reset_setting(Session &s, const Command &command, const Argu
     const std::string group = args.get<std::string>("group");
     const std::string key = args.get<std::string>("key");
     if (files::serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
-    if (folder_without_model(s, args)) return fail(command.name, "No model is open: open one first (Open model)", place);
+    if (folder_without_model(s, args)) return fail(command.name, NO_MODEL_OPEN, place);
     const Result<> saved = settings::reset_setting(*s.model().fs, target_of(s, args), group, key);
     if (!saved) return fail(command.name, saved.error().text(), place);
     apply_effective(s);

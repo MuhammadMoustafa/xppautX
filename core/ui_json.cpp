@@ -878,7 +878,7 @@ xpp::Result<std::string> run_protocol_command(xpp::Session &s, const char *line,
         if (!permission) return std::unexpected(permission.error());
         if (applied) return std::string("{}");
         if (refused) return xpp::fail("command", xpp::format("{}: {} was refused", xpp::job::REFUSED_WHILE_COMPUTING, cmd), place);
-        if (!s.model().loaded() && !runs_without_model(line)) return xpp::fail("command", "No model is open: open one first (Open model)", place);
+        if (!s.model().loaded() && !runs_without_model(line)) return xpp::fail("command", xpp::command::NO_MODEL_OPEN, place);
         if (handle_async(s, line)) return std::string("{}");
         const CommandInfo *e = command_of(line);
         if (!e) return xpp::fail("command", xpp::format("Unknown command {}", cmd), place);
@@ -929,7 +929,7 @@ xpp::Session &handle_line(const char *line, unsigned long seq, bool refused, boo
             if(session.generated)session.save_replace=SAVE_REPLACE;
             if(refused)result=xpp::fail("command",xpp::format("{}: {} was refused",xpp::job::REFUSED_WHILE_COMPUTING,xpp::command::name(request->c_str())),place);
             else result=!permission?std::unexpected<xpp::Error>(permission.error()):!s->model().loaded() && !runs_without_model(request->c_str()) ?
-                xpp::fail("command","No model is open: open one first (Open model)",place) : xpp::command::run(*s,request->c_str(),place,paths_allowed(played,line));
+                xpp::fail("command",xpp::command::NO_MODEL_OPEN,place) : xpp::command::run(*s,request->c_str(),place,paths_allowed(played,line));
         } else result=std::unexpected<xpp::Error>(request.error());
         if(!result) {
             if(session.silent)xpp::log(XPP_LOG_ERROR,"{}\n",result.error().text());
