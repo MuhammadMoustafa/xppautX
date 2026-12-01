@@ -1,11 +1,11 @@
 #!/usr/bin/env -S uv run --locked python
 """W592 (#658): xppautX on several cores, on the frozen series' build; XPPAUT and AUTO-07p are not run (W248: their concurrent runs break).
 
-    w592.py threads --out O --xppautx X --machine-record M   # one AUTO continuation on 1, 2 and 4 threads: time, speed-up, diagram bytes
+    w592.py threads --out O --xppautx X --machine-record M --series S   # one AUTO continuation on 1, 2 and 4 threads: time, speed-up, diagram bytes
     w592.py jobs    --out O --xppautx X --machine-record M   # N = 1, 2, 4 integration jobs (kuramot100, k swept) started together, one HOME
     w592.py auto    --out O --xppautx X                      # N AUTO jobs together: auto/concurrent/concurrent.py (W248's driver, its set of ParMin)
 
-threads reuses continuation.native (the series' own run of a description) on the descriptions the series saved (window.json);
+threads reuses continuation.native (the series' own run of a description) on the descriptions series S saved in pass 1 (window.json);
 jobs reuses integration.convert and common.environment/short_home/physical_cores; auto runs W248's own driver as it is.
 """
 import argparse
@@ -21,16 +21,14 @@ import tempfile
 import time
 from types import SimpleNamespace
 
-from common import BENCH, REPO, before_series, bytes_sha, done_attempts, environment, physical_cores, save, sha, short_home, wait_until_ready
+from common import BENCH, REPO, before_series, bytes_sha, environment, physical_cores, save, sha, short_home, wait_until_ready
 from continuation import aggregate, native
 from integration import convert
 import checkrun  # every job stops with the run, a signal included (W908); the tools path is set by common
 
-FROZEN = Path.home() / 'xppautx-comparison/results'  # the folder of record (W807): the frozen run's rows went with final/
-OLD_ROOT, NEW_ROOT = '/home/muhammad/xppautx-comparison/w583-final-2/', str(FROZEN) + '/'  # the series moved its folder after it ran
 # The continuation workloads with enough work per mesh interval to gain: workload, mode folder, target runs (None: every run).
 THREAD_WORKLOADS = (('P1', 'adaptive', ['periodic']), ('P1', 'fixed', ['periodic']), ('P2', 'adaptive', ['periodic']),
-                    ('T1', 'adaptive-repeat-47', ['hb_soma']), ('ode_mu26_control', 'adaptive', None), ('ode_mu26_blocked', 'adaptive', None))
+                    ('T1', 'adaptive-repeat-*', ['hb_soma']), ('ode_mu26_control', 'adaptive', None), ('ode_mu26_blocked', 'adaptive', None))
 THREADS = (1, 2, 4)
 SWEEP_MODEL = BENCH / 'five-model-screen/sources/kuramot100.ode'  # Kuramoto's 100 oscillators (the screen's, published)
 SWEEP_K = (1.0, 0.5, 1.5, 2.0)  # the coupling k swept; the first N are the N jobs
@@ -46,10 +44,13 @@ def cores_of(a):
     return physical_cores(json.loads(a.machine_record.read_text()))
 
 
-def thread_description(name, mode):
+def thread_description(series, name, mode):
+    # The series' own window (W929): pass 1 chose it and passes 2 to 5 took it (W899); a repeat window's number is pass 1's choice.
     unit = name + '-fixed' if mode == 'fixed' else name  # P1's fixed step is a unit of its own
-    text = (done_attempts(FROZEN, 'continuation')[unit] / name / mode / 'window.json').read_text().replace(OLD_ROOT, NEW_ROOT)
-    return json.loads(text)['description']
+    found = sorted((series / 'continuation' / unit / 'pass-1' / name).glob(mode + '/window.json'))
+    if len(found) != 1:
+        raise FileNotFoundError('%s/%s: %d windows in %s' % (unit, mode, len(found), series))
+    return found[0].parent.name, json.loads(found[0].read_text())['description']
 
 
 def threads(a):
@@ -62,7 +63,7 @@ def threads(a):
     before_series(a)
     try:
         for name, mode, targets in THREAD_WORKLOADS:
-            d = thread_description(name, mode)
+            mode, d = thread_description(a.series, name, mode)
             names = [r['name'] for r in d['runs'] if 'skip' not in r and '-repeat-' not in r['name']]
             targets = targets or names
             for rep in range(a.repeats + 1):
@@ -190,13 +191,16 @@ def main():
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--xppautx', type=Path, required=True)
     p.add_argument('--machine-record', type=Path)
+    p.add_argument('--series', type=Path, help='threads: the series whose pass-1 windows it runs')
     p.add_argument('--repeats', type=int, default=5)
     a = p.parse_args()
     a.out, a.xppautx = a.out.resolve(), a.xppautx.resolve()
     if a.part != 'auto' and not a.machine_record:
         p.error('--machine-record is needed')
-    # native() and group() read only a.xppautx; a.check is for before_series
-    a.check = False
+    if a.part == 'threads' and not a.series:
+        p.error('threads needs --series')
+    # native() and group() read only a.xppautx; a.timed is before_series' (W699 renamed it from a.check): every part is timed
+    a.timed = True
     {'threads': threads, 'jobs': jobs, 'auto': auto}[a.part](a)
 
 
