@@ -86,7 +86,7 @@ def threads(a):
         os.sched_setaffinity(0, original)
         shutil.rmtree(work, ignore_errors=True)
     summary = []
-    for name, mode, _ in THREAD_WORKLOADS:
+    for name, mode in dict.fromkeys((r['workload'], r['mode']) for r in records):  # the resolved modes, in run order
         rows = [r for r in records if r['workload'] == name and r['mode'] == mode]
         digests = {r['diagram_sha256'] for r in rows}
         row = dict(workload=name, mode=mode, identical=len(digests) == 1, diagram_sha256=sorted(digests), diagram_bytes=rows[0]['diagram_bytes'])
