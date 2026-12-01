@@ -51,7 +51,7 @@ def run(s, key, limit=RUN_LIMIT, scratch=None):
         got, done = s.collect(is_done, timeout=0.2)
         more += got
         if scratch is not None:
-            scratch += [d for d in s.auto_dirs() if d not in scratch]
+            scratch += [d for d in s.autox_dirs() if d not in scratch]
         if time.perf_counter() - t0 > limit:
             raise RuntimeError(f'AUTO run did not end within {limit} s')
         if not s.alive() and done is None:
@@ -106,7 +106,11 @@ def _measure(s, threads, jacobian, limit, ready, go, out):
 
 
 def main():
-    for name, r in measure(*sys.argv[1:3]).items():
+    result = measure(*sys.argv[1:3])
+    if '_error' in result:
+        sys.exit('%s\n%s' % (result['_error'], result['_log']))
+    for name in ('steady', 'periodic'):
+        r = result[name]
         print(f"{name}: {r['wall']:.2f} s wall, {r['cpu']:.2f} s CPU")
         for lab in r['labels']:
             print('  ', lab)

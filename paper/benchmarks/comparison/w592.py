@@ -3,7 +3,7 @@
 
     w592.py threads --out O --xppautx X --machine-record M --series S   # one AUTO continuation on 1, 2 and 4 threads: time, speed-up, diagram bytes
     w592.py jobs    --out O --xppautx X --machine-record M   # N = 1, 2, 4 integration jobs (kuramot100, k swept) started together, one HOME
-    w592.py auto    --out O --xppautx X                      # N AUTO jobs together: auto/concurrent/concurrent.py (W248's driver, its set of ParMin)
+    w592.py auto    --out O --xppautx X                      # N AUTO jobs together: auto/concurrent/run_concurrent.py (W248's driver, its set of ParMin)
 
 threads reuses continuation.native (the series' own run of a description) on the descriptions series S saved in pass 1 (window.json);
 jobs reuses integration.convert and common.environment/short_home/physical_cores; auto runs W248's own driver as it is.
@@ -33,7 +33,7 @@ THREADS = (1, 2, 4)
 SWEEP_MODEL = BENCH / 'five-model-screen/sources/kuramot100.ode'  # Kuramoto's 100 oscillators (the screen's, published)
 SWEEP_K = (1.0, 0.5, 1.5, 2.0)  # the coupling k swept; the first N are the N jobs
 JOBS = (1, 2, 4)
-GRID = BENCH / 'auto/concurrent/concurrent.py'
+GRID = BENCH / 'auto/concurrent/run_concurrent.py'
 
 
 def stats(values):
@@ -114,7 +114,7 @@ def start(folder, argv, home, cpu):
 def group(a, models, cores, ks, mode, home):
     """N jobs started together ('concurrent') or one after another ('sequential'), one HOME; (wall seconds, [output sha256 or None])."""
     base = Path(tempfile.mkdtemp(prefix='w592-g-'))
-    argv = lambda k: [a.xppautx, models / ('k%s.odex' % k), '--silent', '--internset', '0']  # noqa: E731
+    argv = lambda k: [a.xppautx, models / ('k%s.odex' % k), '--silent']  # no set runs (W666 removed --internset 0, now the only behaviour)  # noqa: E731
     try:
         began = time.perf_counter()
         if mode == 'concurrent':

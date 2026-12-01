@@ -130,7 +130,7 @@ the only files in the shared model folder are the models.
 
 ## Files
 
-- `concurrent.py` (the runner: `--program xppaut|xppautx`), `tables.py`, `analyze.py`.
+- `run_concurrent.py` (the runner; renamed from concurrent.py, which shadowed Python's own `concurrent` package: `--program xppaut|xppautx`), `tables.py`, `analyze.py`.
 - `results/<platform>-<program>/`: `runs.json` (every group: per-run times, labels, digests,
   verdicts, scratch folders, files left in HOME), `summary.json`, `run.log`,
   `run-provenance.json`, `alone-repeat.json`, `references.json.gz` (the four alone diagrams),

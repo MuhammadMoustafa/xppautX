@@ -6,7 +6,7 @@ the first HB: ../hopf_xppaut.py, ../hopf_xppautx.py) or N jobs with different pa
 (ParMin 200, 400, 800, 1600 pA) are started at once under one user and one HOME, then the same
 N one after another. Each run's diagram is compared with the same run alone.
 
-    uv run --locked python concurrent.py --program xppaut|xppautx --binary BIN --platform NAME --out DIR
+    uv run --locked python run_concurrent.py --program xppaut|xppautx --binary BIN --platform NAME --out DIR
         [--reps 5] [--ns 2,4] [--limit 300]
 
 A run is a child process of this script (--child), so each XPPAUT has its own Xvfb display
