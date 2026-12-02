@@ -259,6 +259,11 @@ namespace xpp::files {
 int replace_file(std::string_view from, std::string_view to)
 {
     if (!write_path_ok(to)) return -1;
+    return replace_program_file(from, to);
+}
+
+int replace_program_file(std::string_view from, std::string_view to)
+{
     return rename_over(std::string(from).c_str(), std::string(to).c_str());
 }
 
@@ -638,6 +643,11 @@ FILE *open_write_plain(std::string_view path_view)
 FILE *create_new(std::string_view path_view, bool binary)
 {
     if (!write_path_ok(path_view)) return nullptr;
+    return create_program_file(path_view, binary);
+}
+
+FILE *create_program_file(std::string_view path_view, bool binary)
+{
     return create_plain(path_view, binary);
 }
 

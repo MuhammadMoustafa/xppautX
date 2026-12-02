@@ -9,6 +9,10 @@ the bugs found in XPPAUT itself are in [docs/xppaut-findings.md](docs/xppaut-fin
 
 ## [Unreleased]
 
+### Fixed
+
+- Several xppautX processes started together on one model folder no longer fail: the second one to make the folder's `.xppautx` (W951, [#1034](https://github.com/MuhammadMoustafa/xppautX/issues/1034)) used to fail its first command with "File exists" on `.gitignore`; now each finds the folder and the `.gitignore` is written whole, by rename.
+
 ## [0.1.0-beta.4] - 2026-11-30
 
 Fourth beta, two weeks after beta.3. It is the code W718's comparison measured: five complete timed passes against XPPAUT 8.0, AUTO-07p and Python, on binary 53b8305f, with one later fix to the core (W937, which lets the page's settings through with no model open). The largest changes:

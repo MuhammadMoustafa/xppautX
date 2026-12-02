@@ -21,6 +21,8 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <latch>
+#include <thread>
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -77,6 +79,33 @@ std::string last_event;
 void keep(std::string_view line) { last_event = line; }
 
 } // namespace
+
+/* W951: several threads (several xppautX processes do the same) making a fresh model folder's .xppautx at once: each call
+   succeeds, and once they have all finished the .gitignore holds exactly its text, whole. The second of two racing calls
+   used to fail on the exclusive create of the .gitignore (EEXIST). */
+static void check_model_state_race()
+{
+    xpp::TempDir t;
+    CHECK(!t.path().empty());
+    constexpr int rounds = 40;
+    constexpr int racers = 8;
+    for (int round = 0; round < rounds; round++) {
+        const std::string model = t.path() + "/race-" + std::to_string(round);
+        std::filesystem::create_directories(model);
+        std::latch start(racers); /* every thread waits here, so they all reach the folder's first use together */
+        std::vector<std::thread> pool;
+        std::vector<char> made(racers, 0);
+        for (int i = 0; i < racers; i++)
+            pool.emplace_back([&start, &made, &model, i] {
+                start.arrive_and_wait();
+                made[i] = xpp::files::model_state_dir(model).has_value() ? 1 : 0;
+            });
+        for (std::thread &th : pool) th.join();
+        for (int i = 0; i < racers; i++) CHECK(made[i] != 0);
+        std::string ignore;
+        CHECK(xpp::read_bytes(model + "/.xppautx/.gitignore", ignore) && ignore == "tmp/\n*.log\n");
+    }
+}
 
 /* a model folder's .xppautx (W791): made on need with its .gitignore, scratch folders in its tmp, swept when stale, a read-only folder and a
    link where it belongs named as errors, and the log in it */
@@ -704,5 +733,6 @@ TEST_CASE("test_files")
     CHECK(chdir(here) == 0);
     CHECK(rmdir(dir) == 0);
     check_model_state();
+    check_model_state_race();
     TEST_REPORT("test_files");
 }

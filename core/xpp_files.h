@@ -87,6 +87,11 @@ const char *ask_mode(std::string_view title);
    writer (core/xpp_io.h) calls this for its own temp-then-rename commit
    instead of duplicating it. */
 int replace_file(std::string_view from, std::string_view to);
+/* the program's own writes in a model folder's `.xppautx` (xpp::Writer::program_file): the same exclusive create and the same
+   rename as create_new and replace_file, without the replay's write guard (a recording's replay writes its own scratch only).
+   The folder was made and checked by model_state_dir first. */
+FILE *create_program_file(std::string_view path, bool binary);
+int replace_program_file(std::string_view from, std::string_view to);
 /* gives the file path the execute permission of a program (owner all, others read and execute: mode 755; Windows has no such
    bit and this is true when the file is there); false when it cannot */
 bool make_executable(std::string_view path);
