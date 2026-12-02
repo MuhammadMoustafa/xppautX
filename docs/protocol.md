@@ -769,7 +769,8 @@ an error naming it, never a fall back elsewhere); nothing else is written there 
   the program's own, a file not there yet or a link in its place is refused, and no path is an argument.
 - `xppautx.log`: the log, when `general.log_to_file` is true (the program's start
   reads it with the folder's file on top, for the model the command line names; with
-  none, the log stays on stderr). `log_file` is no setting any more: a settings.json that has
+  none, the log stays on stderr). A process empties it only when no other xppautX holds
+  it open; otherwise it appends. `log_file` is no setting any more: a settings.json that has
   it is an error at its line.
 - `tmp/`: autoX's scratch folders (`xppautoX-<pid>-<N>`), made when a run or a
   restored session first needs one and removed when the program exits; a start removes

@@ -12,6 +12,7 @@ the bugs found in XPPAUT itself are in [docs/xppaut-findings.md](docs/xppaut-fin
 ### Fixed
 
 - Several xppautX processes started together on one model folder no longer fail: the second one to make the folder's `.xppautx` (W951, [#1034](https://github.com/MuhammadMoustafa/xppautX/issues/1034)) used to fail its first command with "File exists" on `.gitignore`.
+- Two xppautX processes on one model folder no longer empty each other's `xppautx.log` (with `log_to_file` on): a fresh log at each start when no other xppautX holds it, appended to otherwise (W952, [#1035](https://github.com/MuhammadMoustafa/xppautX/issues/1035))
 
 ### Changed
 

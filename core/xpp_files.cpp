@@ -699,7 +699,14 @@ bool log_open_file(std::string_view path)
     log_settings.file = nullptr; /* A folder question must not log through the closed stream. */
     log_settings.file_path.clear();
     if (path.empty()) return true;
-    log_settings.file = files::open_write_plain(path);
+    /* the log is shared by every xppautX on the folder: appended to, emptied only when this is the first (open_shared_log_fd) */
+    if (files::write_path_ok(path, true) && files::prepare_write_folder(path)) {
+        const int fd = files::open_shared_log_fd(std::string(path).c_str());
+        if (fd >= 0) {
+            log_settings.file = fdopen(fd, "a");
+            if (log_settings.file == nullptr) close(fd);
+        }
+    }
     if (log_settings.file != nullptr) log_settings.file_path = path;
     return log_settings.file != nullptr;
 }

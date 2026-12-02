@@ -28,18 +28,21 @@ namespace xpp::files {
 
 namespace {
 
+/* how open_plain opens: read; create (an exclusive creation); overwrite (opens or creates, truncated only after the
+   handle check); log (opens or creates for appending, never truncated) */
+enum class Open { read, create, overwrite, log };
+
 /* the final component itself is opened, reparse points and non-regular files refused, and a CRT fd and size
-   come from that same handle; -1 sets errno. create is an exclusive creation; overwrite opens or creates and
-   truncates only after the handle check; binary selects the CRT translation mode. */
-int open_plain(const char *path, bool create, bool binary, unsigned long long &size, bool overwrite = false)
+   come from that same handle; -1 sets errno. binary selects the CRT translation mode. */
+int open_plain(const char *path, Open how, bool binary, unsigned long long &size)
 {
     /* The core's paths are UTF-8, as the narrow calls beside this one read
        them under the manifest's activeCodePage UTF-8 (assets/xppautx.rc). */
     const std::optional<std::wstring> wide = xpp::win::widen(path, xpp::win::InvalidUtf8::refuse);
     if (!wide) { errno = EINVAL; return -1; }
-    HANDLE h = CreateFileW(wide->c_str(), create || overwrite ? GENERIC_WRITE : GENERIC_READ,
+    HANDLE h = CreateFileW(wide->c_str(), how == Open::read ? GENERIC_READ : GENERIC_WRITE,
                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                          create ? CREATE_NEW : overwrite ? OPEN_ALWAYS : OPEN_EXISTING,
+                          how == Open::create ? CREATE_NEW : how == Open::read ? OPEN_EXISTING : OPEN_ALWAYS,
                           FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     /* never FILE_FLAG_BACKUP_SEMANTICS: it opens folders, which are not
        wanted here, and for a process with backup or restore privilege (an
@@ -68,14 +71,15 @@ int open_plain(const char *path, bool create, bool binary, unsigned long long &s
         return -1;
     }
     /* Truncate only the checked plain handle, never the name before checking it. */
-    if (overwrite && !SetEndOfFile(h)) {
+    if (how == Open::overwrite && !SetEndOfFile(h)) {
         CloseHandle(h);
         errno = EIO;
         return -1;
     }
-    size = overwrite ? 0 : (static_cast<unsigned long long>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    size = how == Open::overwrite ? 0 : (static_cast<unsigned long long>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
     const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h),
-                                 (create || overwrite ? _O_WRONLY : _O_RDONLY) | (binary ? _O_BINARY : _O_TEXT));
+                                 (how == Open::read ? _O_RDONLY : _O_WRONLY) | (how == Open::log ? _O_APPEND : 0)
+                                 | (binary ? _O_BINARY : _O_TEXT));
     if (fd < 0) CloseHandle(h); /* A successful conversion transfers ownership to the CRT. */
     return fd;
 }
@@ -148,13 +152,38 @@ int rename_over(const char *from, const char *to)
 int open_plain_fd(const char *name, bool writing, unsigned long long &size)
 {
     /* and refused again on the handle opened, so nothing swapped in between is followed (W174) */
-    return open_plain(name, false, !writing, size, writing);
+    return open_plain(name, writing ? Open::overwrite : Open::read, !writing, size);
 }
 
 int create_fd(const char *path, bool binary)
 {
     unsigned long long size;
-    return open_plain(path, true, binary, size);
+    return open_plain(path, Open::create, binary, size);
+}
+
+int open_shared_log_fd(const char *name)
+{
+    unsigned long long size;
+    const int fd = open_plain(name, Open::log, false, size);
+    if (fd < 0) return -1;
+    const HANDLE h = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+    /* Windows byte-range locks are mandatory, so the lock is one byte at offset 0xFFFFFFFF00000000, past any real end
+       of the file: it never blocks a write. */
+    OVERLAPPED range{};
+    range.OffsetHigh = 0xFFFFFFFF;
+    /* an exclusive lock that succeeds means no other process holds the log: this one empties it. It then takes the
+       shared lock it keeps until the descriptor closes (the OS drops it even after a crash). */
+    const bool alone = LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &range) != 0;
+    LARGE_INTEGER start{};
+    bool ok = !alone || (SetFilePointerEx(h, start, nullptr, FILE_BEGIN) && SetEndOfFile(h));
+    if (alone) UnlockFileEx(h, 0, 1, 0, &range);
+    ok = ok && LockFileEx(h, 0, 0, 1, 0, &range);
+    if (!ok) {
+        _close(fd); /* closes the handle too, and with it any lock */
+        errno = EIO;
+        return -1;
+    }
+    return fd;
 }
 
 /* the system Documents folder, including redirected folders; empty when unavailable */

@@ -108,6 +108,45 @@ static void check_model_state_race()
 
 /* a model folder's .xppautx (W791): made on need with nothing else in it, scratch folders in its tmp, swept when stale, a read-only folder and a
    link where it belongs named as errors, and the log in it */
+/* the model's log is shared: a process that opens it while another holds it appends to it; the first to open it
+   with no other holder empties it (flock and LockFileEx belong to the open file, so two opens here act as two processes) */
+static void check_shared_log()
+{
+    xpp::TempDir t;
+    CHECK(!t.path().empty());
+    const std::string file = t.path() + "/xppautx.log";
+    if (FILE *old = std::fopen(file.c_str(), "w")) {
+        std::fputs("previous run\n", old);
+        std::fclose(old);
+    }
+    const int a = xpp::files::open_shared_log_fd(file.c_str()); /* alone: empties the previous run's log */
+    CHECK(a >= 0);
+    FILE *fa = a >= 0 ? fdopen(a, "a") : nullptr;
+    CHECK(fa != nullptr);
+    if (fa) {
+        std::fputs("line from A\n", fa);
+        std::fflush(fa);
+    }
+    /* A has written its line; B opens while A still holds the log, so B must append, not empty it */
+    const int b = xpp::files::open_shared_log_fd(file.c_str());
+    CHECK(b >= 0);
+    FILE *fb = b >= 0 ? fdopen(b, "a") : nullptr;
+    CHECK(fb != nullptr);
+    if (fb) {
+        std::fputs("line from B\n", fb);
+        std::fflush(fb);
+    }
+    if (fa) std::fclose(fa);
+    if (fb) std::fclose(fb);
+    std::string logged;
+    CHECK(xpp::read_bytes(file, logged) && logged == "line from A\nline from B\n");
+    /* with no other holder left, the next open empties it */
+    const int c = xpp::files::open_shared_log_fd(file.c_str());
+    CHECK(c >= 0);
+    if (FILE *fc = c >= 0 ? fdopen(c, "a") : nullptr) std::fclose(fc);
+    CHECK(xpp::read_bytes(file, logged) && logged.empty());
+}
+
 static void check_model_state()
 {
     xpp::TempDir t;
@@ -730,5 +769,6 @@ TEST_CASE("test_files")
     CHECK(rmdir(dir) == 0);
     check_model_state();
     check_model_state_race();
+    check_shared_log();
     TEST_REPORT("test_files");
 }

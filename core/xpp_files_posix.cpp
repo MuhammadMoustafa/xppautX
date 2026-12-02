@@ -14,6 +14,7 @@
 
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -61,17 +62,27 @@ bool owned_by_another(const Stat &st) { return st.st_uid != geteuid(); }
 
 int rename_over(const char *from, const char *to) { return std::rename(from, to); }
 
-int open_plain_fd(const char *name, bool writing, unsigned long long &size)
+/* the descriptor of name opened with flags, refused (ELOOP) when the object it opened is a link or not a regular
+   file; fst is that object's status */
+int open_regular(const char *name, int flags, struct stat &fst)
 {
     /* O_NOFOLLOW: a link made between the check and the open is not followed */
-    int fd = ::open(name, (writing ? O_WRONLY | O_CREAT : O_RDONLY) | O_NOFOLLOW | O_NONBLOCK, 0666);
+    int fd = ::open(name, flags | O_NOFOLLOW | O_NONBLOCK, 0666);
     if (fd < 0) return -1;
-    struct stat fst;
     if (fstat(fd, &fst) != 0 || !S_ISREG(fst.st_mode)) {
         close(fd);
         errno = ELOOP; /* refused */
         return -1;
     }
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+    return fd;
+}
+
+int open_plain_fd(const char *name, bool writing, unsigned long long &size)
+{
+    struct stat fst;
+    const int fd = open_regular(name, writing ? O_WRONLY | O_CREAT : O_RDONLY, fst);
+    if (fd < 0) return -1;
     /* Do not truncate a name before proving its opened object is plain. */
     if (writing && ftruncate(fd, 0) != 0) {
         const int error = errno;
@@ -79,8 +90,25 @@ int open_plain_fd(const char *name, bool writing, unsigned long long &size)
         errno = error;
         return -1;
     }
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
     size = writing ? 0 : static_cast<unsigned long long>(fst.st_size);
+    return fd;
+}
+
+int open_shared_log_fd(const char *name)
+{
+    /* O_APPEND and no truncation: the open itself never empties the log */
+    struct stat fst;
+    const int fd = open_regular(name, O_WRONLY | O_CREAT | O_APPEND, fst);
+    if (fd < 0) return -1;
+    /* an exclusive lock that succeeds means no other process holds the log: this one empties it; the shared lock
+       that follows is held until the descriptor closes (the OS drops it even after a crash) */
+    const bool alone = flock(fd, LOCK_EX | LOCK_NB) == 0;
+    if ((alone && ftruncate(fd, 0) != 0) || flock(fd, LOCK_SH) != 0) {
+        const int error = errno;
+        close(fd);
+        errno = error;
+        return -1;
+    }
     return fd;
 }
 

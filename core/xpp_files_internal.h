@@ -60,6 +60,10 @@ int rename_over(const char *from, const char *to);
    descriptor opened, so nothing swapped in between is followed (W174).
    size: the file's size when read, 0 when written (truncated once proved plain) */
 int open_plain_fd(const char *name, bool writing, unsigned long long &size);
+/* the descriptor of the model's log file, opened for appending and refused as open_plain_fd refuses (-1, errno ELOOP).
+   The open never empties it: an exclusive lock that succeeds (no other process holds the log) empties it, then every
+   holder keeps a shared lock until the descriptor closes (flock, LockFileEx) */
+int open_shared_log_fd(const char *name);
 /* the descriptor of a new, exclusively created file, or -1 */
 int create_fd(const char *path, bool binary);
 /* the user's Documents folder, "" when there is none */
