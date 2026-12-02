@@ -103,7 +103,7 @@ static void check_model_state_race()
         for (std::thread &th : pool) th.join();
         for (int i = 0; i < racers; i++) CHECK(made[i] != 0);
         std::string ignore;
-        CHECK(xpp::read_bytes(model + "/.xppautx/.gitignore", ignore) && ignore == "tmp/\n*.log\n");
+        CHECK(xpp::read_bytes(model + "/.xppautx/.gitignore", ignore) && ignore == xpp::files::MODEL_STATE_GITIGNORE);
     }
 }
 
@@ -122,7 +122,7 @@ static void check_model_state()
     CHECK(made->find("/.xppautx/tmp/xppautoX-") != std::string::npos);
     CHECK(xpp::files::is_dir(*made));
     std::string ignore;
-    CHECK(xpp::read_bytes(model + "/.xppautx/.gitignore", ignore) && ignore == "tmp/\n*.log\n");
+    CHECK(xpp::read_bytes(model + "/.xppautx/.gitignore", ignore) && ignore == xpp::files::MODEL_STATE_GITIGNORE);
     xpp::files::remove_temp_dir(*made);
     CHECK(!xpp::files::exists(*made) && xpp::files::is_dir(model + "/.xppautx/tmp"));
     /* a folder left by a killed run goes at the next start; a live one's stays; the folder's .gitignore is not rewritten */
