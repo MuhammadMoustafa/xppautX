@@ -202,15 +202,6 @@ Result<std::string> model_state_dir(std::string_view model_folder)
     const std::string dir = join(model_folder, MODEL_STATE_FOLDER);
     if (check_dirs(dir, model_folder)) return dir;
     if (errno != ENOENT || !make_dirs(dir, model_folder)) return std::unexpected(write_error("folder", dir));
-    /* the scratch and the log are never committed: written when the folder is made. A temp file renamed into place, not an
-       exclusive create of .gitignore: two processes making the folder at once both reach this write, and the second must not
-       fail on the first's file, nor a reader see it half written. The program's own folder, so not through the replay's write
-       guard (a recording's replay makes its scratch in the recording's folder). */
-    const std::string ignore = join(dir, ".gitignore");
-    xpp::Writer file = xpp::Writer::program_file(ignore);
-    if (!file || !file.write(MODEL_STATE_GITIGNORE)) return std::unexpected(write_error("folder", ignore));
-    const Result<> written = file.commit();
-    if (!written) return std::unexpected(written.error());
     return dir;
 }
 

@@ -11,7 +11,11 @@ the bugs found in XPPAUT itself are in [docs/xppaut-findings.md](docs/xppaut-fin
 
 ### Fixed
 
-- Several xppautX processes started together on one model folder no longer fail: the second one to make the folder's `.xppautx` (W951, [#1034](https://github.com/MuhammadMoustafa/xppautX/issues/1034)) used to fail its first command with "File exists" on `.gitignore`; now each finds the folder and the `.gitignore` is written whole, by rename.
+- Several xppautX processes started together on one model folder no longer fail: the second one to make the folder's `.xppautx` (W951, [#1034](https://github.com/MuhammadMoustafa/xppautX/issues/1034)) used to fail its first command with "File exists" on `.gitignore`.
+
+### Changed
+
+- A model folder's `.xppautx` no longer gets a `.gitignore` (W951, [#1034](https://github.com/MuhammadMoustafa/xppautX/issues/1034)): what a repository ignores is its owner's choice; add `.xppautx/tmp/` and `.xppautx/*.log` to yours if the model is in one.
 
 ## [0.1.0-beta.4] - 2026-11-30
 

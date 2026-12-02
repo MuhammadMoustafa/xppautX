@@ -81,8 +81,8 @@ void keep(std::string_view line) { last_event = line; }
 } // namespace
 
 /* W951: several threads (several xppautX processes do the same) making a fresh model folder's .xppautx at once: each call
-   succeeds, and once they have all finished the .gitignore holds exactly its text, whole. The second of two racing calls
-   used to fail on the exclusive create of the .gitignore (EEXIST). */
+   succeeds and the folder is there. The second of two racing calls used to fail on the exclusive create of a .gitignore
+   (EEXIST), which the folder no longer holds. */
 static void check_model_state_race()
 {
     xpp::TempDir t;
@@ -102,12 +102,11 @@ static void check_model_state_race()
             });
         for (std::thread &th : pool) th.join();
         for (int i = 0; i < racers; i++) CHECK(made[i] != 0);
-        std::string ignore;
-        CHECK(xpp::read_bytes(model + "/.xppautx/.gitignore", ignore) && ignore == xpp::files::MODEL_STATE_GITIGNORE);
+        CHECK(xpp::files::is_dir(model + "/.xppautx") && !xpp::files::exists(model + "/.xppautx/.gitignore"));
     }
 }
 
-/* a model folder's .xppautx (W791): made on need with its .gitignore, scratch folders in its tmp, swept when stale, a read-only folder and a
+/* a model folder's .xppautx (W791): made on need with nothing else in it, scratch folders in its tmp, swept when stale, a read-only folder and a
    link where it belongs named as errors, and the log in it */
 static void check_model_state()
 {
@@ -121,18 +120,15 @@ static void check_model_state()
     if (!made) return;
     CHECK(made->find("/.xppautx/tmp/xppautoX-") != std::string::npos);
     CHECK(xpp::files::is_dir(*made));
-    std::string ignore;
-    CHECK(xpp::read_bytes(model + "/.xppautx/.gitignore", ignore) && ignore == xpp::files::MODEL_STATE_GITIGNORE);
+    CHECK(!xpp::files::exists(model + "/.xppautx/.gitignore"));
     xpp::files::remove_temp_dir(*made);
     CHECK(!xpp::files::exists(*made) && xpp::files::is_dir(model + "/.xppautx/tmp"));
-    /* a folder left by a killed run goes at the next start; a live one's stays; the folder's .gitignore is not rewritten */
+    /* a folder left by a killed run goes at the next start; a live one's stays */
     std::filesystem::create_directories(model + "/.xppautx/tmp/xppautoX-999999999-0");
     std::filesystem::create_directories(model + "/.xppautx/tmp/xppautoX-" + std::to_string(getpid()) + "-5");
-    std::filesystem::remove(model + "/.xppautx/.gitignore");
     xpp::files::cleanup_stale_temp_dirs(model);
     CHECK(!xpp::files::exists(model + "/.xppautx/tmp/xppautoX-999999999-0"));
     CHECK(xpp::files::exists(model + "/.xppautx/tmp/xppautoX-" + std::to_string(getpid()) + "-5"));
-    CHECK(!xpp::files::exists(model + "/.xppautx/.gitignore"));
     /* with no model folder the scratch is the system's */
     const auto system = xpp::files::make_temp_dir();
     CHECK(system && system->find(".xppautx") == std::string::npos);
@@ -150,7 +146,7 @@ static void check_model_state()
     std::filesystem::create_directories(elsewhere);
     std::filesystem::create_directory_symlink(elsewhere, linked + "/.xppautx");
     const auto refused = xpp::files::make_temp_dir(linked);
-    CHECK(!refused && !std::filesystem::exists(elsewhere + "/tmp") && !std::filesystem::exists(elsewhere + "/.gitignore"));
+    CHECK(!refused && !std::filesystem::exists(elsewhere + "/tmp"));
     const std::string closed = t.path() + "/closed";
     std::filesystem::create_directories(closed);
     std::filesystem::permissions(closed, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec, std::filesystem::perm_options::replace);

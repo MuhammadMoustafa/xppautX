@@ -87,11 +87,6 @@ const char *ask_mode(std::string_view title);
    writer (core/xpp_io.h) calls this for its own temp-then-rename commit
    instead of duplicating it. */
 int replace_file(std::string_view from, std::string_view to);
-/* the program's own writes in a model folder's `.xppautx` (xpp::Writer::program_file): the same exclusive create and the same
-   rename as create_new and replace_file, without the replay's write guard (a recording's replay writes its own scratch only).
-   The folder was made and checked by model_state_dir first. */
-FILE *create_program_file(std::string_view path, bool binary);
-int replace_program_file(std::string_view from, std::string_view to);
 /* gives the file path the execute permission of a program (owner all, others read and execute: mode 755; Windows has no such
    bit and this is true when the file is there); false when it cannot */
 bool make_executable(std::string_view path);
@@ -211,7 +206,7 @@ void move(std::string_view from, std::string_view to);
    that parent are removed first. */
 Result<std::string> make_temp_dir(std::string_view model_folder = {});
 /* the model's folder keeps what the program makes for it in `.xppautx` (xpp_path.h's MODEL_STATE_FOLDER): its path,
-   made (with its .gitignore) when it is not there. The error names the folder when it cannot be made (a read-only
+   made when it is not there (nothing else is written in it: what a repository ignores is its owner's choice). The error names the folder when it cannot be made (a read-only
    model folder, or a link where the folder belongs: never followed). */
 Result<std::string> model_state_dir(std::string_view model_folder);
 std::string temp_base(); /* The platform temp folder, shared by scratch files and the window loader. */

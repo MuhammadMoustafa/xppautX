@@ -12403,7 +12403,7 @@ check_settings()
 def check_model_folder():
     """W791: a model's folder may hold `.xppautx`: its settings.json goes on top of the user's, key by key (never the update check), the log
     is xppautx.log in it when `general.log_to_file` is on, autoX's scratch is its tmp, emptied at exit, with a dead run's folder removed at
-    the next start; its .gitignore holds tmp/ and *.log. A bad file is refused with its file and line and nothing of it used; a read-only
+    the next start; it holds no .gitignore (W951). A bad file is refused with its file and line and nothing of it used; a read-only
     folder is an error naming it."""
     config = os.path.join(CONFIG_ROOT, 'model-folder', 'xppautX')
     os.makedirs(config, exist_ok=True)
@@ -12456,7 +12456,7 @@ def check_model_folder():
                   p.returncode != 0 and '.xppautx/settings.json:2' in joined and word in joined, str(p.returncode) + joined[:300])
         finally:
             shutil.rmtree(r, ignore_errors=True)
-    # the log is the folder's xppautx.log, with the .gitignore of the folder the log made
+    # the log is the folder's xppautx.log, and the folder the log made holds no .gitignore
     with open(user, 'w', newline='\n') as f:
         f.write('{"version": 4, "general": {"log_level": "info", "log_to_file": true}}\n')
     log_lines = []
@@ -12466,9 +12466,7 @@ def check_model_folder():
     finally:
         quit_and_wait(p, snd)
     folder = os.path.join(r, '.xppautx')
-    with open(os.path.join(folder, '.gitignore'), newline='') as f:
-        ignore = f.read()
-    check('W791: .xppautx holds a .gitignore of tmp/ and *.log', ignore == 'tmp/\n*.log\n', repr(ignore))
+    check('W951: .xppautx holds no .gitignore', os.path.isdir(folder) and not os.path.exists(os.path.join(folder, '.gitignore')), str(os.listdir(r)))
     logged = open(os.path.join(folder, 'xppautx.log'), encoding='utf-8').read() if os.path.exists(os.path.join(folder, 'xppautx.log')) else ''
     check('W791: the log is written into .xppautx/xppautx.log, not the terminal', logged != '' and logged.splitlines()[0] not in log_lines,
           logged[:200] + ' | ' + str(log_lines[:3]))
@@ -12602,7 +12600,7 @@ def check_settings_window():
         folder_file = os.path.join(r, '.xppautx', 'settings.json')
         done = call(cmd='settings.configure', group='general', values={'threads': '1'}, scope='folder')
         check('W792: settings.configure with scope folder makes the model folder\'s .xppautx/settings.json', done.get('status') == 'ok' and os.path.exists(folder_file)
-              and json.load(open(folder_file))['general'] == {'threads': 1} and os.path.exists(os.path.join(r, '.xppautx', '.gitignore')), str(done))
+              and json.load(open(folder_file))['general'] == {'threads': 1}, str(done))
         check('W792: ... and leaves the user\'s file as it was', open(user).read().count('threads') == 0 and '// info' in open(user).read())
         done = call(cmd='settings.get')
         res = done['result']

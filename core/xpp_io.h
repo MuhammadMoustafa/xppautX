@@ -147,9 +147,6 @@ public:
     Writer() noexcept = default;
     explicit Writer(std::string_view path) noexcept;
     static Writer binary(std::string_view path) noexcept;
-    /* a file of the program's own, in binary mode, in a model folder's .xppautx (files::model_state_dir made it): the same
-       temp-then-rename, not through a replay's write guard */
-    static Writer program_file(std::string_view path) noexcept;
     ~Writer();
     Writer(const Writer &) = delete;
     Writer &operator=(const Writer &) = delete;

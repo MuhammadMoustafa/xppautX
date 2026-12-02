@@ -749,8 +749,8 @@ rename); a bad file is never overwritten.
 
 **A model's folder** (W791, #871) keeps what the program makes for the model in
 `.xppautx/`, made only when something needs it (a read-only model folder is
-an error naming it, never a fall back elsewhere), with a `.gitignore` of `tmp/` and
-`*.log` written when it is made:
+an error naming it, never a fall back elsewhere); nothing else is written there (no
+`.gitignore`: what a repository ignores is its owner's choice):
 
 - `settings.json`: the same syntax and the same reader as the user's. Its keys go on
   top of the user's one by one (a list, `bindings`, `pinned` or `folds`, replaces

@@ -37,7 +37,6 @@ struct xpp::LineReader::State {
 struct xpp::Writer::State {
     xpp::UniqueFile fp;
     std::string tmp, target;
-    bool own = false; /* program_file: no write guard */
 };
 
 namespace {
@@ -109,22 +108,20 @@ Ptr opened_state(std::string_view path) noexcept
 }
 
 template <class Ptr>
-Ptr writer_open(std::string_view path, bool binary, bool own)
+Ptr writer_open(std::string_view path, bool binary)
 {
     try {
-        if (path.empty()) return nullptr;
-        if (!own && (!xpp::files::write_path_ok(path, true) || !xpp::files::prepare_write_folder(path))) return nullptr;
+        if (path.empty() || !xpp::files::write_path_ok(path, true) || !xpp::files::prepare_write_folder(path)) return nullptr;
         Ptr w = new_state<Ptr>();
         if (!w) throw std::bad_alloc();
         w->target = path;
-        w->own = own;
         const auto [dir, base] = xpp::files::split_path(path);
         /* exclusive: a name some other run left behind is skipped */
         constexpr int temp_attempts = 100; /* skip exclusive names left by older processes */
         for (int tries = 0; tries < temp_attempts && !w->fp; tries++) {
             w->tmp = std::format("{}{}.{}.tmp-{}-{}", dir, dir.empty() ? "" : "/", base, writer_pid(),
                                  writer_serial.fetch_add(1, std::memory_order_relaxed));
-            w->fp.reset(own ? xpp::files::create_program_file(w->tmp, binary) : xpp::files::create_new(w->tmp, binary));
+            w->fp.reset(xpp::files::create_new(w->tmp, binary));
             if (!w->fp && errno != EEXIST) break;
         }
         if (!w->fp) return nullptr;
@@ -185,21 +182,13 @@ Writer &Writer::operator=(Writer &&o) noexcept
     return *this;
 }
 
-Writer::Writer(std::string_view path) noexcept : path_(path), state_(writer_open<decltype(state_)>(path, false, false)) {}
+Writer::Writer(std::string_view path) noexcept : path_(path), state_(writer_open<decltype(state_)>(path, false)) {}
 
 Writer Writer::binary(std::string_view path) noexcept
 {
     Writer w;
     w.path_ = path;
-    w.state_ = writer_open<decltype(w.state_)>(path, true, false);
-    return w;
-}
-
-Writer Writer::program_file(std::string_view path) noexcept
-{
-    Writer w;
-    w.path_ = path;
-    w.state_ = writer_open<decltype(w.state_)>(path, true, true);
+    w.state_ = writer_open<decltype(w.state_)>(path, true);
     return w;
 }
 
@@ -216,8 +205,7 @@ Result<> Writer::commit() noexcept
         writer_discard(std::move(w));
         return std::unexpected(error);
     }
-    const int renamed = w->own ? files::replace_program_file(w->tmp, w->target) : files::replace_file(w->tmp, w->target);
-    if (renamed != 0) {
+    if (files::replace_file(w->tmp, w->target) != 0) {
         const Error error = files::write_error("writer", w->target);
         writer_discard(std::move(w));
         return std::unexpected(error);
