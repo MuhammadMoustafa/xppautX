@@ -106,8 +106,6 @@ static void check_model_state_race()
     }
 }
 
-/* a model folder's .xppautx (W791): made on need with nothing else in it, scratch folders in its tmp, swept when stale, a read-only folder and a
-   link where it belongs named as errors, and the log in it */
 /* the model's log is shared: a process that opens it while another holds it appends to it; the first to open it
    with no other holder empties it (flock and LockFileEx belong to the open file, so two opens here act as two processes) */
 static void check_shared_log()
@@ -147,6 +145,8 @@ static void check_shared_log()
     CHECK(xpp::read_bytes(file, logged) && logged.empty());
 }
 
+/* a model folder's .xppautx (W791): made on need with nothing else in it, scratch folders in its tmp, swept when stale, a read-only folder and a
+   link where it belongs named as errors, and the log in it */
 static void check_model_state()
 {
     xpp::TempDir t;
