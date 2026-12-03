@@ -16,7 +16,6 @@ JOB_START_TYPES = ('HB', 'BP')  # the points follow_all_branches starts a branch
 SHARED_KEYS = ('mesh.intervals', 'limits.parameter_min', 'limits.parameter_max', 'limits.steps')  # widened over the cycles
 STEP_KEYS = ('step.initial', 'step.max')  # the first run's, not widened: a larger maximum changes the equilibria's own points (XPPAUT labels mu26's fold a BP at 1.0, not 0.8)
 FOLLOW = 'follow_all_branches'
-DIRECTION_MOVE = 1e-9  # relative: a continued parameter that moves less than this between rows has not moved (the cycles' first rows repeat the Hopf value to its digits)
 # a run of the other programs follows its one branch: a branch point's other branches are runs of their own (with the option on the jobs
 # switch at each branch point, and the count has no effect), so a switch inside a run would follow a branch twice
 FOLLOW_ONE = {'max_branch_switches': 0}
@@ -89,19 +88,10 @@ class Output:
         """The index (from 1) of the row i among the points of its type in rows lo to hi."""
         return sum(1 for j in range(lo, i + 1) if self.code(j) == self.code(i))
 
-    def direction(self, branch):
-        """+1 or -1: the way the branch's continued parameter first moves (the sign of the step the branch was started with)."""
-        _, lo, hi = self.spans[branch]
-        first = float(self.rows[lo]['continued_parameter'])
-        for i in range(lo + 1, hi):
-            move = float(self.rows[i]['continued_parameter']) - first
-            if abs(move) > DIRECTION_MOVE * (1 + abs(first)):
-                return 1 if move > 0 else -1
-        raise ValueError('branch %d does not move its parameter' % self.spans[branch][0])
 
 
-def unfold(spec, data):
-    """(off, on, ranges) from the spec and the diagram `data` of its first run with follow_all_branches on, alone. `off` is the
+def unfold(spec, data, joined):
+    """(off, on, ranges) from the spec, the diagram `data` of its first run with follow_all_branches on, alone, and the `jobs` of its autox.joined event (each job's key and the branch it carries). `off` is the
     description of the other three programs: the first run, a run for each branch of the diagram (named for the periodic run of the
     spec it is, else `branch_<ibr>`), each started where it grew from, and the hand runs, their starts re-pointed. `on` is the
     description of xppautX with the option on. `ranges` are the rows of `data` of each of off's runs that the first run's jobs made,
@@ -110,24 +100,24 @@ def unfold(spec, data):
     first = spec['runs'][0]
     options = first['autox']
     chain = {r['name']: r['start'] for r in spec['chain']}
-    # the jobs' diagram lists the +step branch first: the first run's own branch is the one from the start that goes its way
-    starts = [n for n in range(len(out.spans)) if int(out.rows[out.spans[n][1]]['from']) == 0]
-    own = [n for n in starts if out.direction(n) == (1 if options['step.initial'] > 0 else -1)]
+    # a job runs with ds = +step_size, or -step_size when the last element of its key is odd (core/autox_jobs.cpp: a root's key is [0] for +, [1] for -;
+    # a found start's is twice its point, plus one for -): the sign each branch was run with is read from the join, not from where its parameter went
+    signs = {int(j['branch']) - 1: -1 if j['key'][-1] % 2 else 1 for j in joined}
+    own_key = [0 if options['step.initial'] > 0 else 1]  # the first run is the job of the start in its own direction
+    own = [n for n, (ibr, _, _) in enumerate(out.spans) if any(j['key'] == own_key and int(j['branch']) - 1 == int(ibr) for j in joined)]  # the event numbers branches from 1, the diagram from 0
     if len(own) != 1:
-        raise ValueError('%s: %d branches start from the state in its direction' % (first['name'], len(own)))
+        raise ValueError('%s: the job of key %s holds no branch of the diagram' % (first['name'], own_key))
     own = own[0]
     names, kinds = {own: first['name']}, {first['name']: first['kind']}
     off_runs, ranges = [dict(copy.deepcopy(first), autox=dict(options, **FOLLOW_ONE))], {first['name']: out.spans[own][1:]}
-    seen = set()  # the labels of the branch points a job has started from
     for n in (n for n in range(len(out.spans)) if n != own):
         ibr, lo, hi = out.spans[n]
         origin = int(out.rows[lo]['from'])
-        run = dict(autox=dict(options, **FOLLOW_ONE), parameter=first['parameter'])
+        run = dict(autox=dict(options, **FOLLOW_ONE, **{'step.initial': signs[int(ibr)] * abs(options['step.initial'])}), parameter=first['parameter'])
         if origin == 0:
             # the start's other direction continues from the first run's first point, as a user extends a labelled point: a second
             # run from the current state would start where the first run ended in XPPAUT
             run.update(kind=first['kind'], start=dict(run=first['name'], type='EP', index=1))
-            run['autox']['step.initial'] = -options['step.initial']
         else:
             if origin not in out.by_label:
                 raise ValueError('branch %s starts from label %d, which no point has' % (ibr, origin))
@@ -139,14 +129,8 @@ def unfold(spec, data):
                 raise ValueError('branch %s starts from branch %d, after it' % (ibr, parent))
             run.update(kind='periodic' if symbol == 'HB' else kinds[names[parent]],
                        start=dict(run=names[parent], type=symbol, index=out.ordinal(p, out.spans[parent][1], out.spans[parent][2])))
-            if symbol == 'HB':
-                # the cycles' job takes the step of the branch that found the Hopf point: the sign orients the orbit's phase, not the parameter
-                run['autox']['step.initial'] = next(r for r in off_runs if r['name'] == names[parent])['autox']['step.initial']
-            else:
-                # a branch point's two jobs, +step first (the order the diagram lists them)
+            if symbol == 'BP':
                 run['switch'] = True
-                run['autox']['step.initial'] = abs(options['step.initial']) * (1 if origin not in seen else -1)
-                seen.add(origin)
         # the periodic run of the spec that starts at this point keeps its name (a traced difference names it)
         run['name'] = names[n] = next((c for c, s in chain.items() if s == run['start'] and run['kind'] == 'periodic'), 'branch_%s' % ibr)
         if out.code(hi - 1) == 'MX':

@@ -77,12 +77,19 @@ LRZ_TWIN = (
 # forced_pp_ns' W578 traces (the cycles' TR located 2e-6 below the true one, at the description's step.max 0.01) are gone: the cycles now take the first run's
 # step.max 0.02, which locates it at m = 0.31754459 against the converged run's 0.31754459415 (4e-9), so the offset they explain is not there
 OFFSET_GONE = ('forced_pp_ns',)
+PERIODIC_BP = (
+    "W955 (#1038): the W458 start artefact of the cycles from the Hopf point at ampPar 0.5728, as XPPAUT 8.0 labels it now: the cycles take the job's step "
+    "+0.02 (it was -0.02 in the description), and the label is a BP at stored point 3 (0.57279, 1.5e-7 from the Hopf point), not the LP the W458 entry "
+    "traced (the label's type follows the first steps' orientation, docs/xppaut-findings.md finding 86). Ours: the second multiplier leaves 1 at the Hopf "
+    "point and only rises (1.0000051, 1.0000229, 1.000081 at the first three points after it, then 1.00016): it never crosses 1, so no fold or branch point.")
 BRANCH_9_CAUSE = (
     "W955 (#1038): branch_9 starts at the first BP of branch_7, the branch switch at the first BP of branch_3 (0.19262). XPPAUT 8.0's own branch there "
     "(its BR 11 from its BP at 0.19208) is another branch: 105 points to MX at 0.2313 with no BP, where ours closes after 39 points at 0.19263 "
     "with BPs. A start XPPAUT has no point for is refused by the driver (tools/auto_reference.py); the grab key it used before walked on to the next "
     "run's BP (0.5728, which gave a run of 3 points to MX) and left XPPAUT waiting for the run's end for 600 s.")
+MOTONEURON = ('P2', 'E2', 'T2')  # their 'periodic' run's W458 entry for XPPAUT is replaced by PERIODIC_BP
 UNION_TRACES = {
+    **{name: [dict(reference='.xppaut', run='periodic', side='reference', type='BP', index=1, cause=PERIODIC_BP)] for name in MOTONEURON},
     'ode_ma23': [dict(reference='.xppaut', run='cycles', side='reference', type='EP', index=303, quantity=q, cause=SNIC_END) for q in ('curve par', 'curve norm')],
     'lrz_cycles': [dict(reference='.xppaut', run=run, side='ours', type='EP', index=74, quantity='curve norm', cause=LRZ_END) for run in ('cycles_hb1', 'branch_3')]
                   + [dict(reference=ref, run='branch_3', side='reference', type='BP', index=1, cause=LRZ_TWIN) for ref in ('.auto07p', '.xppaut')],
@@ -145,7 +152,8 @@ def workloads(a):
     # A common parameter-bound window on the ascending cycles, before the legacy spurious BP/failure near .6211; it is not an NMX
     # comparison. The jobs take the first run's options, so the window narrows the whole workload (the equilibria then end at .62, not 1).
     mdb['runs'][1]['autox'].update(**{'limits.steps': 100000})
-    mdb_options = {'limits.parameter_max': .62}
+    # and the norm bound the references are given (tools/auto_reference.py FIXED A1): XPPAUT's equilibria down to -10 end at norm 1000, ours went on to 1459
+    mdb_options = {'limits.parameter_max': .62, 'limits.norm_max': 1000}
     p2 = four_modes.unified(mdb, hand=(), options=mdb_options)
     p2['xppaut_unavailable'] = {'branch_9': BRANCH_9_CAUSE}
     result += [('P2', p2, ['periodic'], True), ('E2', copy.deepcopy(p2), ['steady'], True)]
@@ -188,7 +196,8 @@ def workloads(a):
         d = description(name)
         result.append((name, four_modes.unified(d, options=SHARED_OPTIONS.get(name)), [r['name'] for r in d['runs']], True))
     for name, d, *_ in result:
-        d['differences'] = [k for k in d.get('differences', []) if not (name in OFFSET_GONE and k['reference'] == CONVERGED)] + list(UNION_TRACES.get(name, ()))
+        d['differences'] = [k for k in d.get('differences', []) if not (name in OFFSET_GONE and k['reference'] == CONVERGED)
+                            and not (name in MOTONEURON and k['run'] == 'periodic' and k['reference'] == '.xppaut')] + list(UNION_TRACES.get(name, ()))
         if name in OFFSET_GONE:
             d['curve_runs_on'] = [k for k in d.get('curve_runs_on', []) if k['reference'] != CONVERGED]  # the same offset, as the curve's end (W578)
     if a.check:
@@ -268,6 +277,28 @@ def native(a, d, folder, threads, events, jacobian, measured):
     save(folder / 'run-ranges.json', ranges)
     save(folder / 'w269-event-digests.json', digests)
     return dict(data=data, ranges=ranges, ready=ready, runs=records, digests=digests)
+
+
+def first_with_jobs(a, d, folder):
+    """(the diagram, the jobs of its autox.joined event) of a description's one run with follow_all_branches on, single-threaded and with the
+    finite-difference Jacobian as native() runs a pilot: the event says each job's key, which says the sign of the step it ran with."""
+    folder.mkdir(parents=True)
+    joined = []
+
+    class Observer:
+        def created(self, server):
+            pass
+
+        def ready(self, server):
+            pass
+
+        def finished(self, server, run, emitted, ranges):
+            joined.extend(job for e in emitted if e.get('ev') == 'autox.joined' for job in e['jobs'])
+
+    with short_home() as home:
+        data, _, _, _ = comparison.compute(str(a.xppautx), d, 1, env=environment(home), run=str(folder), diagram_data=True, jacobian='difference', observer=Observer())
+    (folder / 'diagram.csv').write_bytes(data)
+    return data, joined
 
 
 def foreign(a, d, program, inputs, folder, measured, exact=None):
@@ -925,8 +956,8 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
     if d.get('unified'):
         # W955 (#1038): the workload's spec becomes the other three programs' description and xppautX's with the option on, from
         # the diagram of the spec's first run with the option on, which holds every branch it finds
-        first = native(a, four_modes.on_description(dict(d, runs=d['runs'][:1])), out / 'pilot-xppautx-on-first', 1, True, 'difference', measured=False)
-        d, on, on_ranges = four_modes.unfold(d, first['data'])
+        first, joined = first_with_jobs(a, four_modes.on_description(dict(d, runs=d['runs'][:1])), out / 'pilot-xppautx-on-first')
+        d, on, on_ranges = four_modes.unfold(d, first, joined)
         save(out / 'description-on.json', on)
     save(out / 'description.json', d)
     original_affinity = os.sched_getaffinity(0)
