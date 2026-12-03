@@ -285,7 +285,7 @@ def fake_record(head):
                 memory='MemTotal:       2097152 kB\nSwapTotal:       1048576 kB', lscpu_extended=LSCPU, scaling_driver='intel_pstate',
                 host='not-shown', uv='uv 0.10', python_project='Python 3.14', python_modules=['numpy==2.5.4', 'contourpy==1.4.0'],
                 compilers=dict(gcc='gcc 15', **{'g++': 'g++ 15'}, gfortran='gfortran 15', make='GNU Make 4.4'),
-                sources={'xppautX_head': head, 'xppautX_make': 'xppautx RELEASE=1', 'xppaut-8.0': {'commit': 'c021b51'},
+                sources={'xppautX_commit': head, 'xppautX_make': 'xppautx RELEASE=1', 'xppaut-8.0': {'commit': 'c021b51'},
                          'auto-07p': {'commit': '44cc1c4', 'configure': '--enable-gui=no'}},
                 builds=builds)
 

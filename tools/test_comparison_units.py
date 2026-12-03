@@ -66,7 +66,7 @@ if times is not None:
 '''
 
 
-def fake_machine(path, timed):
+def fake_machine(path, timed, binary):
     common.save(path, dict(check_only=True, lscpu_extended=subprocess.check_output(['lscpu', '-e'], text=True)))
     return path
 
@@ -1318,6 +1318,52 @@ class RowRetime(unittest.TestCase):
         folder = self.root / 'row2'
         common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], calls=calls))  # no engine given: no stall check
         self.assertEqual(len(calls), 1)
+
+
+class RecordCommit(unittest.TestCase):
+    # W939 (#1022): a machine record names the commit the binary was built from (its build folder's stamp), not the checkout's HEAD,
+    # which moves on while the binary does not: the records of one binary name one commit, whatever checkout wrote them.
+    SETUP = Path(__file__).resolve().parent / 'comparison-setup.sh'
+
+    def record(self, root, binary=None):
+        env = dict(os.environ)
+        env.pop('XPPAUTX_BINARY', None)
+        if binary:
+            env['XPPAUTX_BINARY'] = str(binary)
+        p = subprocess.run(['bash', str(self.SETUP), '--root', str(root), '--record'], capture_output=True, text=True, env=env)
+        if p.returncode:
+            return p
+        return json.loads(Path(p.stdout.split('record: ', 1)[1].splitlines()[0]).read_text())
+
+    def binary(self, root, commit):
+        folder = root / 'build' / ('xppautX-' + commit[:12])
+        folder.mkdir(parents=True)
+        (folder / 'xppautX').write_text('')
+        (folder / '.comparison-built').write_text(commit + ' xppautx WINDOW=0 RELEASE=1')
+        return folder / 'xppautX'
+
+    def test_the_record_names_the_binary_commit_not_the_checkout_head(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            commit = '0123456789abcdef0123456789abcdef01234567'
+            head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=Path(__file__).resolve().parent, capture_output=True, text=True).stdout.strip()
+            self.assertNotEqual(head, commit)  # the checkout's HEAD is another commit than the binary's
+            first = self.record(root / 'a', self.binary(root / 'a', commit))
+            second = self.record(root / 'b', self.binary(root / 'b', commit))  # the same binary built in another folder
+            self.assertEqual(first['sources']['xppautX_commit'], commit)
+            self.assertEqual(second['sources']['xppautX_commit'], commit)
+            self.assertNotIn('xppautX_head', first['sources'])
+
+    def test_a_record_of_no_binary_names_no_commit_and_a_binary_without_a_stamp_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(self.record(root)['sources']['xppautX_commit'])
+            bare = root / 'bin' / 'xppautX'
+            bare.parent.mkdir()
+            bare.write_text('')
+            refused = self.record(root, bare)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn('no build stamp beside', refused.stderr)
 
 
 if __name__ == '__main__':

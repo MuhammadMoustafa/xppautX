@@ -19,6 +19,8 @@
 #               its stamp is kept).
 #   --record    writes the machine record (CPU, governor, turbo, compilers, source hashes)
 #               to ROOT/provenance/machine-<UTC time>.json: copy it beside the results.
+#               With XPPAUTX_BINARY set, sources.xppautX_commit is the commit that binary was
+#               built from (its build folder's stamp), not this checkout's HEAD (W939).
 #   --ready     run before each timed series: refuses unless the CPU governor is
 #               "performance", the CPU package is cool (W850) and no other process uses
 #               the CPU (the series needs the machine to itself); changing the governor
@@ -265,14 +267,20 @@ turbo_state() {
   else echo "unknown (no intel_pstate/no_turbo or cpufreq/boost)"; fi
 }
 do_record() {
-  local out=$ROOT/provenance stamp
+  local out=$ROOT/provenance stamp binary_commit=''
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
   mkdir -p "$out" || die "cannot make $out"
+  # W939 (#1022): the commit the named binary was built from, read from its build folder's stamp ("commit make-flags"); this
+  # checkout's HEAD moves on while the binary does not. Unnamed (gpu's record), it is left null.
+  if [ -n "${XPPAUTX_BINARY:-}" ]; then
+    [ -f "$(dirname "$XPPAUTX_BINARY")/.comparison-built" ] || die "no build stamp beside $XPPAUTX_BINARY: cannot name its commit"
+    read -r binary_commit _ < "$(dirname "$XPPAUTX_BINARY")/.comparison-built"
+  fi
   GOV=$(cpu_files scaling_governor) DRIVER=$(cpu_files scaling_driver) TURBO=$(turbo_state) \
   XPPAUT8_TREE=$XPPAUT8_TREE MASTER_TREE=$MASTER_TREE AUTO_TREE=$AUTO_TREE \
   XPPAUT8_COMMIT=$XPPAUT8_COMMIT MASTER_COMMIT=$MASTER_COMMIT AUTO_COMMIT=$AUTO_COMMIT \
   UV_VERSION=$(uv --version 2>&1) PY_LOCKED=$(uv pip freeze 2>&1) PY_PROJECT=$(uv run python --version 2>&1) \
-  XPPAUTX_HEAD=$(git rev-parse HEAD) XPPAUTX_MAKE_FLAGS="${XPPAUTX_MAKE[*]}" AUTO_CONFIGURE=$AUTO_CONFIGURE ROOTDIR=$ROOT \
+  BINARY_COMMIT=$binary_commit XPPAUTX_MAKE_FLAGS="${XPPAUTX_MAKE[*]}" AUTO_CONFIGURE=$AUTO_CONFIGURE ROOTDIR=$ROOT \
   uv run --locked python -I - "$out/machine-$stamp.json" <<'PY' || die "cannot write the machine record"
 import json, os, platform, subprocess, sys, datetime
 def run(*a):
@@ -307,7 +315,7 @@ rec = {
     "uv": e["UV_VERSION"], "python_project": e["PY_PROJECT"],
     "python_modules": e["PY_LOCKED"].splitlines(),
     "sources": {
-        "xppautX_head": e["XPPAUTX_HEAD"],
+        "xppautX_commit": e["BINARY_COMMIT"] or None,
         "xppautX_make": e["XPPAUTX_MAKE_FLAGS"],
         "xppautX_clean": run("git", "status", "--porcelain", "--untracked-files=no") == "",
         "xppaut-8.0": {"commit": e["XPPAUT8_COMMIT"], "tree_sha256": e["XPPAUT8_TREE"]},

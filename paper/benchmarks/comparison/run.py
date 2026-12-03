@@ -68,12 +68,14 @@ PASS_EXCLUDED = ('terman', 'large-stiff')  # W902: studies with no per-repetitio
 DISTURBED_RUNS = 2  # W829: a disturbed run is run again once --ready passes; this many disturbed runs in a row stop the series (never a loop)
 
 
-def machine_record(path, timed):
+def machine_record(path, timed, binary):
+    # binary: the xppautX the series runs; its record names the commit it was built from (W939)
     if timed:
         # W448: --ready (the governor, and no other process on the CPU) before each timed unit. The session supervising
         # the series (its desktop app) is busy only while it acts, so wait for idle: a poll for a condition, bounded.
         wait_until_ready()
-        p = subprocess.run(['bash', str(TOOLS / 'comparison-setup.sh'), '--record'], cwd=REPO, check=True, capture_output=True, text=True)
+        p = subprocess.run(['bash', str(TOOLS / 'comparison-setup.sh'), '--record'], cwd=REPO, check=True, capture_output=True, text=True,
+                           env=dict(os.environ, XPPAUTX_BINARY=str(binary.resolve())))
         value = json.loads(Path(next(l.removeprefix('record: ') for l in p.stdout.splitlines() if l.startswith('record: '))).read_text())
     else:
         # Untimed WSL checks and plans cannot satisfy the Ubuntu governor/idle policy.
@@ -120,7 +122,7 @@ class Run:
         self.a = a
         self.scratch = Path(tempfile.mkdtemp(prefix='w699-'))
         os.environ[SHA_CACHE] = str(self.scratch / 'digests.json')  # every driver of this run reads the same binaries and models
-        self.untimed = machine_record(self.scratch / 'machine.json', False)
+        self.untimed = machine_record(self.scratch / 'machine.json', False, a.xppautx)
 
     @functools.cached_property
     def stiff(self):
@@ -312,7 +314,7 @@ class Run:
         if why:
             save(attempt.with_suffix('.failure.json'), dict(unit=unit, error='not run: ' + why))
             return 'failed', None, None
-        machine = machine_record(attempt.with_suffix('.machine.json'), not a.check)
+        machine = machine_record(attempt.with_suffix('.machine.json'), not a.check, a.xppautx)
         if study == 'large-stiff':
             argv = self.stiff_argv(unit, attempt, machine, flag)
         else:
