@@ -65,14 +65,14 @@ int kind_of(const char *name, Stat *st)
     return S_ISREG(st->st_mode) ? XPP_FILES_OK : XPP_FILES_REFUSED;
 }
 
-int open_plain(const char *name, xpp::UniqueFile &fp, unsigned long long &size, bool writing = false)
+int open_plain(const char *name, xpp::UniqueFile &fp, unsigned long long &size)
 {
     Stat st;
     int k = kind_of(name, &st); /* a folder, a link or a device named at once */
-    if (k != XPP_FILES_OK && !(writing && k == XPP_FILES_NOT_FOUND)) return k;
-    int fd = open_plain_fd(name, writing, size);
+    if (k != XPP_FILES_OK) return k;
+    int fd = open_plain_fd(name, size);
     if (fd < 0) return errno == ENOENT ? XPP_FILES_NOT_FOUND : errno == ELOOP ? XPP_FILES_REFUSED : XPP_FILES_IO;
-    fp.reset(fdopen(fd, writing ? "w" : "rb"));
+    fp.reset(fdopen(fd, "rb"));
     if (!fp) {
         close(fd);
         return XPP_FILES_IO;
@@ -620,19 +620,6 @@ FILE *open_stream(std::string_view path, const char *mode)
     FILE *f = std::fopen(served ? copy.c_str() : name.c_str(), mode);
     if (f && reading) observe_read(name);
     return f;
-}
-
-FILE *open_write_plain(std::string_view path_view)
-{
-    if (!write_path_ok(path_view, true) || !prepare_write_folder(path_view)) return nullptr;
-    xpp::UniqueFile fp;
-    unsigned long long size;
-    const int status = open_plain(std::string(path_view).c_str(), fp, size, true);
-    if (status != XPP_FILES_OK) {
-        if (status == XPP_FILES_REFUSED) errno = ELOOP;
-        return nullptr;
-    }
-    return fp.release();
 }
 
 FILE *create_new(std::string_view path_view, bool binary)

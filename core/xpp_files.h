@@ -174,9 +174,6 @@ int stream_fd(FILE *f);
    writer prepared (prepare_write_folder) a moment before: only the write guard is asked again.
    binary false is text mode ("w"), true binary ("wb"). NULL on failure. */
 FILE *create_new(std::string_view path, bool binary);
-/* Streaming text output: create or truncate a plain file, refusing a link
-   on the opened handle before truncation. Keeps write/folder policy. */
-FILE *open_write_plain(std::string_view path);
 /* path names a file or a folder */
 bool exists(std::string_view path);
 /* path names a folder (a link to one included) */

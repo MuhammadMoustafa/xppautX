@@ -137,7 +137,9 @@ static void check_shared_log()
     if (fa) std::fclose(fa);
     if (fb) std::fclose(fb);
     std::string logged;
-    CHECK(xpp::read_bytes(file, logged) && logged == "line from A\nline from B\n");
+    CHECK(xpp::read_bytes(file, logged));
+    std::erase(logged, '\r'); /* text mode: Windows writes CRLF */
+    CHECK(logged == "line from A\nline from B\n");
     /* with no other holder left, the next open empties it */
     const int c = xpp::files::open_shared_log_fd(file.c_str());
     CHECK(c >= 0);
@@ -423,18 +425,6 @@ TEST_CASE("test_files")
     CHECK(xpp::files::put_begin("../a.bin", 100, put) == XPP_FILES_BAD_NAME);
     CHECK(put == nullptr);
 
-    /* W297: streaming output creates, truncates and rejects non-plain objects. */
-    {
-        xpp::UniqueFile out(xpp::files::open_write_plain("stream.txt"));
-        CHECK(out && std::fputs("long contents", out.get()) >= 0);
-        out.reset();
-        out.reset(xpp::files::open_write_plain("stream.txt"));
-        CHECK(out && std::fputs("new", out.get()) >= 0);
-        out.reset();
-        CHECK(slurp("stream.txt") == "new");
-        CHECK(std::remove("stream.txt") == 0);
-    }
-
     /* reading */
     std::FILE *fp = nullptr;
     CHECK(xpp::files::open("a.bin", fp, size) == XPP_FILES_OK && size == 3);
@@ -447,15 +437,15 @@ TEST_CASE("test_files")
     CHECK(mkdir("sub", 0755) == 0);
 #endif
     CHECK(xpp::files::open("sub", fp, size) == XPP_FILES_REFUSED);
-    CHECK(xpp::files::open_write_plain("sub") == nullptr);
+    CHECK(xpp::files::open_shared_log_fd("sub") < 0);
     CHECK(xpp::files::put_begin("sub", 100, put) == XPP_FILES_REFUSED);
 #ifdef _WIN32
     /* Exercise the handle check directly, without a pathname precheck. */
-    int fd = xpp::files::open_plain_fd("a.bin", false, size);
+    int fd = xpp::files::open_plain_fd("a.bin", size);
     CHECK(fd >= 0 && size == 3);
     if (fd >= 0) _close(fd);
     for (const char *name : {"sub", "NUL"}) {
-        fd = xpp::files::open_plain_fd(name, false, size);
+        fd = xpp::files::open_plain_fd(name, size);
         CHECK(fd < 0 && errno == ELOOP);
         if (fd >= 0) _close(fd);
     }
@@ -464,7 +454,7 @@ TEST_CASE("test_files")
                                      "mklink /J link.txt sub >NUL", nullptr);
     CHECK(junction == 0);
     if (junction == 0) {
-        fd = xpp::files::open_plain_fd("link.txt", false, size);
+        fd = xpp::files::open_plain_fd("link.txt", size);
         CHECK(fd < 0 && errno == ELOOP);
         if (fd >= 0) _close(fd);
         CHECK(xpp::files::open("link.txt", fp, size) == XPP_FILES_REFUSED && !fp);
@@ -472,10 +462,7 @@ TEST_CASE("test_files")
         CHECK(!xpp::files::exists("sub/new-folder"));
         CHECK(!xpp::files::check_dirs("link.txt/../sub") && errno == ELOOP);
         CHECK(xpp::files::create_new("link.txt", true) == nullptr);
-        CHECK(xpp::files::open_write_plain("link.txt") == nullptr);
-        fd = xpp::files::open_plain_fd("link.txt", true, size);
-        CHECK(fd < 0 && errno == ELOOP);
-        if (fd >= 0) _close(fd);
+        CHECK(xpp::files::open_shared_log_fd("link.txt") < 0);
         CHECK(slurp("a.bin") == "new");
         CHECK(_rmdir("link.txt") == 0);
     }
@@ -485,7 +472,7 @@ TEST_CASE("test_files")
     if (symlink != 0) {
         std::printf("SKIP Windows file symlink: %s (junction tested)\n", slurp("symlink-result.txt").c_str());
     } else {
-        fd = xpp::files::open_plain_fd("link.txt", false, size);
+        fd = xpp::files::open_plain_fd("link.txt", size);
         CHECK(fd < 0 && errno == ELOOP);
         if (fd >= 0) _close(fd);
         CHECK(xpp::files::open("link.txt", fp, size) == XPP_FILES_REFUSED && !fp);
@@ -494,10 +481,7 @@ TEST_CASE("test_files")
         CHECK(!xpp::files::check_dirs("link.txt/../sub") && errno == ELOOP);
         CHECK(xpp::files::put_begin("link.txt", 100, put) == XPP_FILES_REFUSED);
         CHECK(xpp::files::create_new("link.txt", true) == nullptr);
-        CHECK(xpp::files::open_write_plain("link.txt") == nullptr);
-        fd = xpp::files::open_plain_fd("link.txt", true, size);
-        CHECK(fd < 0 && errno == ELOOP);
-        if (fd >= 0) _close(fd);
+        CHECK(xpp::files::open_shared_log_fd("link.txt") < 0);
         CHECK(slurp("a.bin") == "new");
         CHECK(std::filesystem::remove("link.txt"));
     }
@@ -512,7 +496,7 @@ TEST_CASE("test_files")
 #ifndef _WIN32
     /* a link is neither followed nor replaced */
     CHECK(symlink("a.bin", "link.txt") == 0);
-    CHECK(xpp::files::open_write_plain("link.txt") == nullptr);
+    CHECK(xpp::files::open_shared_log_fd("link.txt") < 0);
     CHECK(slurp("a.bin") == "new");
     CHECK(!xpp::files::make_dirs("link.txt/new-folder") && errno == ELOOP);
     CHECK(xpp::files::open("link.txt", fp, size) == XPP_FILES_REFUSED);

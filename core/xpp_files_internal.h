@@ -57,9 +57,8 @@ bool owned_by_another(const Stat &st);
 int rename_over(const char *from, const char *to);
 /* a file descriptor of the plain file name, or -1 with errno set (ELOOP: a
    link or not a regular file, ENOENT: not there); refused again on the
-   descriptor opened, so nothing swapped in between is followed (W174).
-   size: the file's size when read, 0 when written (truncated once proved plain) */
-int open_plain_fd(const char *name, bool writing, unsigned long long &size);
+   descriptor opened, so nothing swapped in between is followed (W174), opened for reading; size: the file's size */
+int open_plain_fd(const char *name, unsigned long long &size);
 /* the descriptor of the model's log file, opened for appending and refused as open_plain_fd refuses (-1, errno ELOOP).
    The open never empties it: an exclusive lock that succeeds (no other process holds the log) empties it, then every
    holder keeps a shared lock until the descriptor closes (flock, LockFileEx) */

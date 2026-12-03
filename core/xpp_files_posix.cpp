@@ -78,19 +78,12 @@ int open_regular(const char *name, int flags, struct stat &fst)
     return fd;
 }
 
-int open_plain_fd(const char *name, bool writing, unsigned long long &size)
+int open_plain_fd(const char *name, unsigned long long &size)
 {
     struct stat fst;
-    const int fd = open_regular(name, writing ? O_WRONLY | O_CREAT : O_RDONLY, fst);
+    const int fd = open_regular(name, O_RDONLY, fst);
     if (fd < 0) return -1;
-    /* Do not truncate a name before proving its opened object is plain. */
-    if (writing && ftruncate(fd, 0) != 0) {
-        const int error = errno;
-        close(fd);
-        errno = error;
-        return -1;
-    }
-    size = writing ? 0 : static_cast<unsigned long long>(fst.st_size);
+    size = static_cast<unsigned long long>(fst.st_size);
     return fd;
 }
 

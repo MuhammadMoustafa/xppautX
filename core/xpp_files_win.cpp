@@ -30,7 +30,7 @@ namespace {
 
 /* how open_plain opens: read; create (an exclusive creation); overwrite (opens or creates, truncated only after the
    handle check); log (opens or creates for appending, never truncated) */
-enum class Open { read, create, overwrite, log };
+enum class Open { read, create, log };
 
 /* the final component itself is opened, reparse points and non-regular files refused, and a CRT fd and size
    come from that same handle; -1 sets errno. binary selects the CRT translation mode. */
@@ -70,13 +70,7 @@ int open_plain(const char *path, Open how, bool binary, unsigned long long &size
         errno = ELOOP; /* xpp_files maps a refused handle to its plain-file error. */
         return -1;
     }
-    /* Truncate only the checked plain handle, never the name before checking it. */
-    if (how == Open::overwrite && !SetEndOfFile(h)) {
-        CloseHandle(h);
-        errno = EIO;
-        return -1;
-    }
-    size = how == Open::overwrite ? 0 : (static_cast<unsigned long long>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    size = (static_cast<unsigned long long>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
     const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h),
                                  (how == Open::read ? _O_RDONLY : _O_WRONLY) | (how == Open::log ? _O_APPEND : 0)
                                  | (binary ? _O_BINARY : _O_TEXT));
@@ -149,10 +143,10 @@ int rename_over(const char *from, const char *to)
     }
 }
 
-int open_plain_fd(const char *name, bool writing, unsigned long long &size)
+int open_plain_fd(const char *name, unsigned long long &size)
 {
     /* and refused again on the handle opened, so nothing swapped in between is followed (W174) */
-    return open_plain(name, writing ? Open::overwrite : Open::read, !writing, size);
+    return open_plain(name, Open::read, true, size);
 }
 
 int create_fd(const char *path, bool binary)
