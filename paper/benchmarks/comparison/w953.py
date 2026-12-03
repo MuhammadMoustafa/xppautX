@@ -4,9 +4,9 @@ XPPAUT have no such option).
 
     w953.py --out O --xppautx X --series S [--repeats 3] [--only UNIT,...]
 
-Each timed continuation unit of series S runs the description its pass 1 chose (window.json), as it is (off) and with
-follow_all_branches on in every run (on), at each of THREADS, through continuation.native (the series' own run of a description),
-finite-difference Jacobian, diagram events on (the harness counts follow_all's jobs' points from them). Repetition 0 is a warm-up, excluded; the order of the four rows rotates.
+Each timed continuation unit of series S runs the description its pass 1 chose (window.json), as it is (description), and
+its runs that start from a state with follow_all_branches off and on, at each of THREADS, through continuation.native (the series' own run of a description),
+finite-difference Jacobian, diagram events on (the harness counts follow_all's jobs' points from them). Repetition 0 is a warm-up, excluded; the order of the six rows rotates; a unit whose three descriptions an earlier unit ran is not run again (same_as).
 """
 import argparse
 import copy
@@ -25,7 +25,7 @@ from common import REPO, before_series, bytes_sha, save, sha
 from continuation import native
 
 THREADS = (1, 4)
-MODES = ('off', 'on')
+MODES = ('description', 'off', 'on')  # the description as the report ran it; its runs from a state, the option off, then on
 UNITS = ('P1', 'P1-fixed', 'E1', 'P2', 'E2', 'E3-50', 'E3-100', 'E3-200', 'E3-350', 'T1', 'T2', 'ode_mu26_control', 'ode_mu26_blocked',
          'ode_ma23', 'forced_pp_pd', 'forced_pp_ns', 'hen_pd', 'hen_tr', 'henon_rot_pd', 'henon_rot_th', 'henon_rot_tr', 'hill_cycles_pd',
          'hill_cycles_torus', 'lorenz_homoclinic', 'lrz_cycles', 'explicit_homoclinic')  # the timed units of the series, V1 and izh untimed
@@ -42,9 +42,13 @@ def window(series, unit):
 def switched(d, mode):
     d = copy.deepcopy(d)
     d.pop('differences', None)  # the references' traced differences belong to the gate, which this run does not apply
-    if mode == 'on':
-        for r in d['runs']:
-            r['autox']['follow_all_branches'] = True
+    # The runs that start from a state, in both modes: the option decides what such a run follows (one branch, or both directions
+    # and every branch it finds). A run that starts at another run's point would repeat, with the option on, a branch the jobs
+    # already followed (P1's cycles from its Hopf point, twice), or start at a point of a branch it has no run of (a PD of cycles).
+    if mode != 'description':
+        d['runs'] = [r for r in d['runs'] if 'run' not in r['start']]
+    for r in d['runs']:
+        r['autox']['follow_all_branches'] = mode == 'on'
     return d
 
 
@@ -70,11 +74,17 @@ def main():
     units = a.only.split(',') if a.only else UNITS
     a.out.mkdir(parents=True)
     work = Path(tempfile.mkdtemp(prefix='w953-'))
-    records, rows = [], [(m, n) for m in MODES for n in THREADS]
+    records, rows, seen, same = [], [(m, n) for m in MODES for n in THREADS], {}, {}
     before_series(a)
     try:
         for unit in units:
             mode_folder, d = window(a.series, unit)
+            key = json.dumps([switched(d, mode) for mode in MODES], sort_keys=True)
+            if key in seen:
+                same[unit] = seen[key]
+                print(unit, 'is', seen[key], 'again: not run', flush=True)
+                continue
+            seen[key] = unit
             for rep in range(a.repeats + 1):
                 k = rep % len(rows)
                 for mode, n in rows[k:] + rows[:k]:
@@ -107,11 +117,12 @@ def main():
             row[mode]['speedup_%d' % THREADS[-1]] = row[mode]['wall_1']['mean'] / row[mode]['wall_%d' % THREADS[-1]]['mean']
         for n in THREADS:
             row['on_over_off_%d' % n] = row['on']['wall_%d' % n]['mean'] / row['off']['wall_%d' % n]['mean']
+            row['on_over_description_%d' % n] = row['on']['wall_%d' % n]['mean'] / row['description']['wall_%d' % n]['mean']
         summary.append(row)
-    save(a.out / 'summary.json', summary)
+    save(a.out / 'summary.json', dict(units=summary, same_as=same))
     save(a.out / 'provenance.json', dict(argv=sys.argv, binary=str(a.xppautx), binary_sha256=sha(a.xppautx), repetitions=a.repeats,
          series=str(a.series), threads=THREADS, commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip(),
-         protocol='one warm-up (rep 0, excluded), counted repetitions, rotating order of off/on x threads'))
+         protocol='one warm-up (rep 0, excluded), counted repetitions, rotating order of the modes x threads'))
 
 
 if __name__ == '__main__':
