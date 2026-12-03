@@ -871,6 +871,12 @@ def execute_xppaut(d, odex, eqs, start, binary, keep, name, measurements=None, p
             if 'xppaut_skip' in r:  # a run XPPAUT 8.0 cannot do the way ours does (a switch at an equilibrium's branch point, finding 102)
                 failed[r['name']] = r['xppaut_skip']
                 continue
+            if r['start'].get('state') != 'current' and (curve_driver or r['start']['type'] in GRAB_KEYS):
+                have = sum(1 for pt in points.get(r['start']['run'], []) if pt['type'] == r['start']['type'])
+                if have < r['start']['index']:
+                    # the grab key would walk on to another run's point and start a different branch
+                    failed[r['name']] = 'XPPAUT 8.0 run %s labels %d %s, the start is its %d-th' % (r['start']['run'], have, r['start']['type'], r['start']['index'])
+                    continue
             curve = r['kind'] in ('two_parameter', 'homoclinic')
             base_kind = next(v['kind'] for v in d['runs'] if v['name'] == r['start'].get('run')) if r['kind'] == 'two_parameter' else r['kind']
             cycle_curve = curve and base_kind == 'periodic'
@@ -895,15 +901,18 @@ def execute_xppaut(d, odex, eqs, start, binary, keep, name, measurements=None, p
             if start_run.get('state') != 'current':
                 if curve_driver or start_run['type'] not in GRAB_KEYS:
                     labelled = [pt for pt in points[start_run['run']] if pt['type'] == start_run['type']]
-                    if len(labelled) < start_run['index']:
-                        raise Refused('XPPAUT 8.0 run %s has no %s %d for %s' %
-                                      (start_run['run'], start_run['type'], start_run['index'], r['name']))
                     point = labelled[start_run['index'] - 1]
                     label = seed if seed else point['label']
                     # Tab visits labelled points in diagram order (auto_x11.c traverse_diagram).
                     keys(auto, 'g', 'Home', *(['Tab'] * labels.index(label)), 'Return')
                 else:
-                    keys(auto, 'g', *(['Up', GRAB_KEYS[start_run['type']]] * start_run['index']), 'Return')
+                    # XPPAUT's key walks the whole diagram, the runs before the start run included: a run's own index is counted after theirs
+                    earlier = 0
+                    for earlier_run, earlier_points in points.items():
+                        if earlier_run == start_run['run']:
+                            break
+                        earlier += sum(1 for pt in earlier_points if pt['type'] == start_run['type'])
+                    keys(auto, 'g', *(['Up', GRAB_KEYS[start_run['type']]] * (earlier + start_run['index'])), 'Return')
             if curve_driver:
                 axes = r['parameters'] if curve else [r['parameter'], next(n for n in pars if n != r['parameter'])]
                 a = auto_constants(r)

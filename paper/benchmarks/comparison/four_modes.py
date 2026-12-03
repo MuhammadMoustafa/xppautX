@@ -16,6 +16,7 @@ JOB_START_TYPES = ('HB', 'BP')  # the points follow_all_branches starts a branch
 SHARED_KEYS = ('mesh.intervals', 'limits.parameter_min', 'limits.parameter_max', 'limits.steps')  # widened over the cycles
 STEP_KEYS = ('step.initial', 'step.max')  # the first run's, not widened: a larger maximum changes the equilibria's own points (XPPAUT labels mu26's fold a BP at 1.0, not 0.8)
 FOLLOW = 'follow_all_branches'
+DIRECTION_MOVE = 1e-9  # relative: a continued parameter that moves less than this between rows has not moved (the cycles' first rows repeat the Hopf value to its digits)
 # a run of the other programs follows its one branch: a branch point's other branches are runs of their own (with the option on the jobs
 # switch at each branch point, and the count has no effect), so a switch inside a run would follow a branch twice
 FOLLOW_ONE = {'max_branch_switches': 0}
@@ -94,7 +95,7 @@ class Output:
         first = float(self.rows[lo]['continued_parameter'])
         for i in range(lo + 1, hi):
             move = float(self.rows[i]['continued_parameter']) - first
-            if abs(move) > 1e-9 * (1 + abs(first)):
+            if abs(move) > DIRECTION_MOVE * (1 + abs(first)):
                 return 1 if move > 0 else -1
         raise ValueError('branch %d does not move its parameter' % self.spans[branch][0])
 

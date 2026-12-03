@@ -57,6 +57,36 @@ SPECIAL_POINT_DESCRIPTIONS = ('forced_pp_pd', 'forced_pp_ns', 'hen_pd', 'hen_tr'
 ON = '.autox_on'  # the reference name of xppautX's pilot with follow_all_branches on, beside the other programs' (W955)
 # W955 (#1038): the option a description's first run and its cycles set differently, the workload's one value (the jobs take the first run's)
 SHARED_OPTIONS = {'lrz_cycles': {'output.every': 2}}  # the cycles' density, which the near-homoclinic end of the branch needs; the equilibria then store every second point
+# W955 (#1038): what the union of the branches makes the gate see that the descriptions' own runs never reached, each traced.
+SNIC_END = (
+    "W955 (#1038): the cycles end where xppautX's SNIC detector ends them (point 303: parameter 35.18036, period 4760, norm 39.93878) and XPPAUT "
+    "goes on to MX (parameter 35.18014, period 91111, norm 39.94771). Both approach the saddle-node of the equilibria, which is this run's own "
+    "steady fold (35.180137: XPPAUT's MX is at 35.18014), so they are on one curve; the cut sample of XPPAUT's (its sample 303 at 35.1803, 39.9408) lies "
+    "0.002 further along it in the norm than our last point, on a stretch where the curve is vertical to XPPAUT's six printed digits "
+    "(XPPAUT_CURVE_DIGITS), so the sample is 3e-5 off in the parameter and the polyline's distance is taken across it. The window "
+    "of the description used to end these cycles at 36, before the stretch (W955 widened it to the equilibria's, which the jobs share).")
+LRZ_END = (
+    "W955 (#1038): our last sample (74: parameter 13.926557, norm 5.385, period 8.0) is where xppautX's homoclinic detector ends the cycles; XPPAUT "
+    "goes on to MX at period 3.6e4 (its samples at 6 printed digits: 13.9266 at norm 5.417 and 5.092 round this stretch, where the curve is "
+    "vertical: our point lies between them, 4e-5 from the printed parameter). It is the same curve, the two programs stopping at different "
+    "periods: ours at the homoclinic detector (docs/manual/09-autox.md, period grown over 5 points and a lingering orbit), XPPAUT at its "
+    "failure to converge.")
+LRZ_TWIN = (
+    "W955 (#1038): branch_3 is the cycles of the Lorenz equations' other Hopf point, the image of cycles_hb1's under (x, y, z) -> (-x, -y, z): its rows "
+    "equal cycles_hb1's to 4e-9 in parameter, norm and period, and both programs label it as they label cycles_hb1 (the entry of that run).")
+# forced_pp_ns' W578 traces (the cycles' TR located 2e-6 below the true one, at the description's step.max 0.01) are gone: the cycles now take the first run's
+# step.max 0.02, which locates it at m = 0.31754459 against the converged run's 0.31754459415 (4e-9), so the offset they explain is not there
+OFFSET_GONE = ('forced_pp_ns',)
+BRANCH_9_CAUSE = (
+    "W955 (#1038): branch_9 starts at the first BP of branch_7, the branch switch at the first BP of branch_3 (0.19262). XPPAUT 8.0's own branch there "
+    "(its BR 11 from its BP at 0.19208) is another branch: 105 points to MX at 0.2313 with no BP, where ours closes after 39 points at 0.19263 "
+    "with BPs. A start XPPAUT has no point for is refused by the driver (tools/auto_reference.py); the grab key it used before walked on to the next "
+    "run's BP (0.5728, which gave a run of 3 points to MX) and left XPPAUT waiting for the run's end for 600 s.")
+UNION_TRACES = {
+    'ode_ma23': [dict(reference='.xppaut', run='cycles', side='reference', type='EP', index=303, quantity=q, cause=SNIC_END) for q in ('curve par', 'curve norm')],
+    'lrz_cycles': [dict(reference='.xppaut', run=run, side='ours', type='EP', index=74, quantity='curve norm', cause=LRZ_END) for run in ('cycles_hb1', 'branch_3')]
+                  + [dict(reference=ref, run='branch_3', side='reference', type='BP', index=1, cause=LRZ_TWIN) for ref in ('.auto07p', '.xppaut')],
+}
 CONVERGED = comparison.CONVERGED_REFERENCE  # that run's name where compare_references names a reference
 comparison.REFERENCES.setdefault(CONVERGED, 'the converged exact run')
 comparison.REFERENCES.setdefault(ON, 'xppautX with follow_all_branches on')
@@ -117,6 +147,7 @@ def workloads(a):
     mdb['runs'][1]['autox'].update(**{'limits.steps': 100000})
     mdb_options = {'limits.parameter_max': .62}
     p2 = four_modes.unified(mdb, hand=(), options=mdb_options)
+    p2['xppaut_unavailable'] = {'branch_9': BRANCH_9_CAUSE}
     result += [('P2', p2, ['periodic'], True), ('E2', copy.deepcopy(p2), ['steady'], True)]
     for n in (50, 100, 200, 350):
         model = models / ('E3-%d.ode' % n)
@@ -134,6 +165,7 @@ def workloads(a):
         # Preserve W431's +/-0.1 and DSMAX .5; bound the density in both directions.
         r['autox'].update(**{'limits.parameter_min': 0}, **{'limits.parameter_max': .000336})
     t2 = four_modes.unified(t2, hand=('hb_up', 'hb_down'), options=mdb_options)
+    t2['xppaut_unavailable'] = {'branch_9': BRANCH_9_CAUSE}
     # The former traces belong to another parameter order/window. Fresh
     # discrepancies are reported by the pilot, never silently transferred;
     # W456 traced the one this window's pilot reported.
@@ -155,6 +187,10 @@ def workloads(a):
     for name in SPECIAL_POINT_DESCRIPTIONS:
         d = description(name)
         result.append((name, four_modes.unified(d, options=SHARED_OPTIONS.get(name)), [r['name'] for r in d['runs']], True))
+    for name, d, *_ in result:
+        d['differences'] = [k for k in d.get('differences', []) if not (name in OFFSET_GONE and k['reference'] == CONVERGED)] + list(UNION_TRACES.get(name, ()))
+        if name in OFFSET_GONE:
+            d['curve_runs_on'] = [k for k in d.get('curve_runs_on', []) if k['reference'] != CONVERGED]  # the same offset, as the curve's end (W578)
     if a.check:
         restart = copy.deepcopy(next(d for name, d, _, _ in result if name == 'E3-50'))
         restart['runs'][0]['autox']['limits.steps'] = SMOKE_POINTS
@@ -264,10 +300,10 @@ def refused(name, d, program, measured):
 def gate(name, d, native_result, refs):
     diffs, measures = comparison.compare_references(name, d, native_result['data'], native_result['ranges'], refs)
     unavailable = [{"program": suffix, "run": r['name'], "reason": r['unavailable']} for suffix, ref in refs.items() for r in ref['runs'] if 'unavailable' in r]
-    if name in ('P1', 'P2'):
+    if name in ('P1', 'P2'):  # the bounded workload: the run of the description's own name ends at the window's bound (a derived branch ends where it does)
         rows = comparison.stored_rows(native_result['data'], native_result['ranges'])
         for r in d['runs']:
-            if r['kind'] != 'periodic':
+            if r['name'] != 'periodic':
                 continue
             a = r['autox']
             endpoints = [('xppautX', float(rows[r['name']][-1]['continued_parameter']))]
@@ -276,7 +312,7 @@ def gate(name, d, native_result, refs):
             for program, value in endpoints:
                 if a['limits.parameter_min'] < value < a['limits.parameter_max']:
                     diffs.append('%s %s/%s ended inside the parameter bounds at %s; not the requested bounded workload' % (name, program, r['name'], value))
-    unexpected = [u for u in unavailable if not (u['program'] == '.xppaut' and u['run'] in ('lpc_soma', 'lpc_dend'))]
+    unexpected = [u for u in unavailable if not (u['program'] == '.xppaut' and (u['run'] in ('lpc_soma', 'lpc_dend') or u['run'] in d.get('xppaut_unavailable', {})))]
     return dict(passed=not diffs and not unexpected, differences=diffs, measures=measures, unavailable=unavailable,
                 traced_differences=d.get('differences', []), scope='special points plus both directions of every whole branch')
 

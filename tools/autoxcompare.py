@@ -766,7 +766,8 @@ def compare_run(rows, auto, kind, ref_points, who, known=(), compare_start=True)
     widened to make a point pass: a difference beyond it is traced (docs/auto-references.md)."""
     epss, epsl, epsu = auto.get('newton.special_point_tolerance', 1e-4), auto.get('newton.parameter_tolerance', 1e-4), auto.get('newton.state_tolerance', 1e-4)
     loc = epss * (1 + auto['step.max'])
-    ours = labelled(rows, kind)
+    # a branch that ends where it did not converge (MX) is the end of that branch, as the global ends are: the other programs' MX is a step limit or a failure of its own
+    ours = [(symbol, i) for symbol, i in labelled(rows, kind) if symbol != 'MX']
     if not compare_start:
         ours = [(symbol, i) for symbol, i in ours if not (symbol == 'EP' and i == 0)]
     detected = (*BIFURCATIONS.values(), *(CODIM_TWO if kind == 'two_parameter' else ()))
