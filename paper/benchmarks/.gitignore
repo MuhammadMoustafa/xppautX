@@ -38,6 +38,7 @@
 !/comparison/report_page.html
 !/comparison/common.py
 !/comparison/continuation.py
+!/comparison/w953.py
 !/comparison/integration.py
 !/comparison/overlays.py
 !/comparison/python_equivalence.py
