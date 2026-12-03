@@ -161,14 +161,14 @@ function renderMemory(){const b=body('memory');
   tableInto(b,['Workload','Program','xppautX (MiB)','Other (MiB)','Other ÷ xppautX'],rows.map(r=>[r.workload,N[r.program],mib(r.xppautx_mib),mib(r.other_mib),f2(r.ratio)]));
  }
  b.append(el('h3','Threads in one AUTO run'));
- note(b,'W617\'s run: W592 has not been rerun on this series\' binary, so the threads and jobs below are W617\'s numbers. One line per continuation workload: autoX\'s speed-up over one thread; the dashed line is ideal scaling.');
- if(T.threads.length){const l=layout('autoX speed-up over one thread (W617\'s run)');l.xaxis={title:{text:'Threads in one AUTO run'},dtick:1,range:[.8,4.2]};l.yaxis={title:{text:'Speed-up over one thread'},rangemode:'tozero'};
+ note(b,'W929\'s run of W592 on this series\' binary. One line per continuation workload: autoX\'s speed-up over one thread; the dashed line is ideal scaling.');
+ if(T.threads.length){const l=layout('autoX speed-up over one thread');l.xaxis={title:{text:'Threads in one AUTO run'},dtick:1,range:[.8,4.2]};l.yaxis={title:{text:'Speed-up over one thread'},rangemode:'tozero'};
   const tr=T.threads.map(s=>({type:'scatter',mode:'lines+markers',name:s.name,x:s.x,y:s.y,line:{width:1.5},marker:{size:6}}));
   tr.push({type:'scatter',mode:'lines',name:'Ideal scaling',x:[1,2,4],y:[1,2,4],line:{dash:'dash',color:'#888'}});
   Plotly.react(plotDiv(b),tr,l,{responsive:true});}
  else note(b,'No threads rows in this series.');
  b.append(el('h3','Jobs at once'));
- note(b,'N different jobs started together as separate processes, one user and one HOME, against the same jobs one after another (W617\'s run).');
+ note(b,'N different jobs started together as separate processes, one user and one HOME, against the same jobs one after another. Kuramoto ran on this series\' binary; the AUTO rows on e6853468, the same code with W951 and W952\'s fixes to the model folder\'s .xppautx (two processes making it at once, a log shared by several), which change no number.');
  tableInto(b,['Jobs','N','Together (s)','One after another (s)','Throughput gain','Every result equals its run alone'],T.jobs.map(r=>[r.jobs,r.n,f2(r.together),f2(r.one_after_another),f2(r.gain),r.equal?'yes':'NO']));
 }
 

@@ -1134,7 +1134,8 @@ def jobs_text(jobs, autox):
         table.append(f"| {r['jobs']} | {r['n']} | {r['together']:.2f} | {r['one_after_another']:.2f} | {r['gain']:.2f} | {'yes' if r['equal'] else 'NO'} |")
     return ('## xppautX on several cores: several runs at once (W592)\n\nN different jobs started together as separate xppautX processes, '
             'one user and one HOME, against the same jobs one after another (XPPAUT 8.0 and AUTO-07p are not rerun: their concurrent runs '
-            'are known to break, docs/xppaut-findings.md finding 8).\n\n' + '\n'.join(table) + '\n\n')
+            'are known to break, docs/xppaut-findings.md finding 8). The AUTO rows ran on e6853468, the series\' code with W951 and W952\'s fixes to '
+            'the model folder\'s .xppautx (two processes making it at once, a log shared by several), which change no number.\n\n' + '\n'.join(table) + '\n\n')
 
 
 def memory_peaks(integration, continuation):
