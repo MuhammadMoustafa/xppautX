@@ -410,7 +410,7 @@ int j_file_selector(std::string_view title, std::string &file, std::string_view 
             !xpp::ok_or_show(read_save_replace(session.ask.answer.c_str(), session.save_replace))) return 0;
         /* Only the native picker's single-use path grant permits a disk path.
            Typed browser/server names stay in the model folder; replay also
-           passes the file owner's write_path_ok guard. */
+           passes the recording file system's write guard. */
         if (strcmp(mode, "write") == 0 &&
             !xpp::inbox::consume_save(id, file) && (entered || !xpp::files::name_ok(file))) {
             j_command_error("save",xpp::format("{} is not a plain base name in the model folder",file));

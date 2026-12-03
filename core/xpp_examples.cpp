@@ -74,10 +74,10 @@ Result<std::string> install(FileSystem &fs, std::string_view name)
     if (std::ranges::find(l.names, name) == l.names.end())
         return fail(std::string(WHERE), xpp::format("\"{}\" is not one of the bundled examples", name), command_place());
     const std::string source = files::join(l.folder, name);
-    std::string bytes;
-    xpp::UniqueFile in(files::open_read_within(source, l.folder, {}));
-    if (!in || !read_bytes(in.get(), bytes, MAX_EXAMPLE_BYTES))
+    std::optional<std::string> read = fs.read_within(source, l.folder, {}, MAX_EXAMPLE_BYTES);
+    if (!read)
         return fail(std::string(WHERE), xpp::format("cannot read the example {} (or it is longer than {} bytes)", source, MAX_EXAMPLE_BYTES), command_place());
+    std::string bytes = std::move(*read);
     const std::string folder = folder_of(files::config_dir());
     if (folder.empty()) return std::unexpected(no_config_folder(WHERE, FOLDER));
     if (!files::make_dirs(folder, files::config_base())) return fail(std::string(WHERE), xpp::format("cannot make the folder {}", folder), command_place());
@@ -96,11 +96,9 @@ Result<std::string> install(FileSystem &fs, std::string_view name)
                 if (!files::name_ok(option.value) || !files::has_extension(option.value, ".anix"))
                     return fail(std::string(WHERE), "animation must be an .anix base name", at);
                 const auto companion = files::join(l.folder, option.value);
-                UniqueFile input(files::open_read_within(companion, l.folder, {}));
-                std::string text;
-                if (!input || !read_bytes(input.get(), text, MAX_EXAMPLE_BYTES))
-                    return std::unexpected(files::open_error(std::string(WHERE), companion));
-                members.push_back({option.value, std::move(text)});
+                std::optional<std::string> text = fs.read_within(companion, l.folder, {}, MAX_EXAMPLE_BYTES);
+                if (!text) return std::unexpected(files::open_error(std::string(WHERE), companion));
+                members.push_back({option.value, std::move(*text)});
             }
         }
     } catch (const Error &error) { return std::unexpected(error); }
@@ -108,10 +106,9 @@ Result<std::string> install(FileSystem &fs, std::string_view name)
     for (const auto &member : members) {
         const auto path = files::join(folder, member.name);
         /* An unchanged companion needs no second overwrite question. */
-        if (member.name != name && files::exists(path)) {
-            UniqueFile input(files::open_read_within(path, folder, {}));
-            std::string prior;
-            if (input && read_bytes(input.get(), prior, MAX_EXAMPLE_BYTES) && prior == member.bytes) continue;
+        if (member.name != name && fs.exists(path)) {
+            const std::optional<std::string> prior = fs.read_within(path, folder, {}, MAX_EXAMPLE_BYTES);
+            if (prior && *prior == member.bytes) continue;
         }
         Result<> opened;
         std::unique_ptr<Sink> writer = open_sink_asking(fs, path, true, &opened);

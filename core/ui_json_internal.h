@@ -40,6 +40,7 @@
 #include "ani_data.h"
 #include "numerics_options.h"
 #include "json_player_state.h"
+#include "json_recording_fs.h"
 #include "json_record_state.h"
 #include "autox_data.h"
 #include "autox_options.h"
@@ -170,6 +171,7 @@ struct ProtocolSession {
     int aplot_dirty = 0; /* the data behind an array plot changed (json_windows.cpp) */
     Recorder recorder;
     Player player;
+    RecordingFileSystem files; /* what the client's Models read and write through: the recorder and the player work its hooks */
     xpp::ChangedEvent<xpp::Session> numerics{xpp::numerics_settings_event_line, "sending the numerics"};
     /* what the data modules keep of this client: its subscriptions, its sink and what it was sent (the modules' own types).
        They outlive a load, so every Session this front end serves points at them (attach_client) */

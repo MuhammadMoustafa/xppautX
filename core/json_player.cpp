@@ -8,7 +8,7 @@
    Nothing is fixed, skipped or changed: a step that asks what it does not
    answer, or ends with answers left, stops the player with an error.
 
-   The files a step read are served from the recording (xpp::files::serve_reads):
+   The files a step read are served from the recording (the client's RecordingFileSystem):
    the sections the step names, never the disk; a file it does not hold is
    not there, and says so. Interactive replay writes in private scratch.
    Silent replay keeps plain-name outputs in the launch folder, with the
@@ -358,21 +358,6 @@ std::string answer_line(const std::string &kind, const std::string &value)
     return "{\"cmd\":\"answer\"" + std::string(inner == "}" ? "" : ",") + inner;
 }
 
-/* a served file's copy, written once */
-bool copy_of(size_t section, std::string &copy)
-{
-    std::string &c = session.player.copy_of[section];
-    if (c.empty()) {
-        if (!session.player.copies || session.player.copies->path().empty()) return false; /* made with the working folder, before reads are served */
-        const std::string path = session.player.copies->file(std::to_string(section));
-        xpp::Writer w = xpp::Writer::binary(path.c_str());
-        if (!w || !w.write(session.player.rec.files[section].bytes) || !w.commit()) return false;
-        c = path;
-    }
-    copy = c;
-    return true;
-}
-
 /* the section's file is the one path names: the same name, or, from
    another folder, the same file name */
 bool names(size_t section, std::string_view path)
@@ -408,10 +393,10 @@ bool interactive_write(std::string_view path, bool, int)
     return xpp::files::is_scratch(xpp::files::split_path(xpp::files::absolute(path)).first, true);
 }
 
-/* xpp::files::serve_reads' server: while the player's model loads, the
+/* the recording file system's server: while the player's model loads, the
    recording's first file of that name; while a step runs, the next of
    the sections it read that has that name (again the last, read again) */
-bool serve(const std::string &path, std::string *copy)
+bool serve(const std::string &path, std::string *bytes)
 {
     std::optional<size_t> section;
     if (session.player.loading) {
@@ -422,41 +407,35 @@ bool serve(const std::string &path, std::string *copy)
         for (size_t i = 0; i < st.files.size() && !section; i++)
             if (!session.player.files_used[i] && names(st.files[i], path)) {
                 section = st.files[i];
-                if (copy) session.player.files_used[i] = true;
+                if (bytes) session.player.files_used[i] = true;
             }
         for (size_t i = st.files.size(); i-- > 0 && !section;)
             if (names(st.files[i], path)) section = st.files[i];
     }
     if (!section) {
-        if (copy && !session.player.loading)
+        if (bytes && !session.player.loading)
             j_command_error("play", xpp::format("The recording holds no copy of {} for step {}: it is not there", path,
                                   session.player.running + 1).c_str());
         return false;
     }
-    if (!copy) return true;
-    if (!copy_of(*section, *copy)) {
-        j_command_error("play", xpp::format("Cannot copy {} out of the recording", path));
-        return false;
-    }
+    if (bytes) *bytes = session.player.rec.files[*section].bytes;
     return true;
 }
 
-/* the working and copies folders of a replay, in the .xppautx/tmp of the recording's folder (the model's folder, the system's temp
-   folder with none); the error when one cannot be made, naming the folder. Made before reads are served: that guard is the replay's. */
+/* the working folder of a replay, in the .xppautx/tmp of the recording's folder (the model's folder, the system's temp
+   folder with none); the error when it cannot be made, naming the folder. Made before reads are served: that guard is the replay's. */
 std::optional<xpp::Error> make_folders(const std::string &recording)
 {
     const std::string folder = xpp::files::split_path(xpp::files::absolute(recording)).first;
     session.player.work = std::make_unique<xpp::TempDir>(folder);
-    session.player.copies = std::make_unique<xpp::TempDir>(folder);
-    if (session.player.work->failure()) return session.player.work->failure();
-    return session.player.copies->failure();
+    return session.player.work->failure();
 }
 
 /* the player ends: its model stays, in its folder */
 void close_player()
 {
     if (!session.player.open && !session.player.loading) return;
-    xpp::files::serve_reads(nullptr);
+    session.files.stop_serving();
     std::unique_ptr<xpp::TempDir> work = std::move(session.player.work); /* the folder the model runs in */
     session.player = Player{};
     session.player.work = std::move(work);
@@ -493,7 +472,7 @@ void load(xpp::Session &s, int from, bool play)
     session.player.pause_at = !play;
     session.player.what = Next::none;
     session.player.running = -1;
-    xpp::files::serve_reads(serve, session.silent ? output_write : interactive_write); /* embedded reads; guarded outputs */
+    session.files.serve(serve, session.silent ? output_write : interactive_write); /* embedded reads; guarded outputs */
 }
 
 /* {"ev":"player",...}: the recording, its steps and notes */
@@ -541,7 +520,6 @@ xpp::Result<> open_recording(xpp::Session &s, std::string_view path, bool ask = 
     session.player.rec = std::move(got->rec);
     session.player.intact = got->intact;
     session.player.steps = std::move(steps);
-    session.player.copy_of.assign(session.player.rec.files.size(), std::string());
     session.player.wait_for_page = play && page_active();
     load(s, 0, play || session.silent);
     return {};
@@ -701,16 +679,15 @@ std::optional<RecordingLaunch> json_ui_recording_launch(const std::string &path)
     /* The first load also crosses the recording's trust boundary: model
        options such as logfile follow the same output policy as steps. */
     json::session.player.rec = std::move(got->rec);
-    json::session.player.copy_of.assign(json::session.player.rec.files.size(), std::string());
     json::session.player.loading = true;
-    xpp::files::serve_reads(json::serve, json::session.silent ? json::output_write : json::interactive_write);
+    json::session.files.serve(json::serve, json::session.silent ? json::output_write : json::interactive_write);
     return RecordingLaunch{std::move(snapshot->model), snapshot->manifest.model_name,
                           json::session.silent ? json::session.output_folder : json::session.player.work->path()};
 }
 
 void json_ui_play_launched(xpp::Session &s, const std::string &path)
 {
-    xpp::files::serve_reads(nullptr); /* the .recx itself is read from disk, whole */
+    json::session.files.stop_serving(); /* the .recx itself is read from disk, whole */
     json::session.reading = {};
     xpp::ok_or_show(json::open_recording(s, path, false));
 }
@@ -744,7 +721,7 @@ bool player_begin(const char *line)
     session.player.controls_used = 0;
     session.player.off_script = false;
     session.player.pushed.clear();
-    xpp::files::serve_reads(serve, session.silent ? output_write : nullptr); /* embedded reads; guarded outputs */
+    session.files.serve(serve, session.silent ? output_write : nullptr); /* embedded reads; guarded outputs */
     return true;
 }
 
@@ -825,7 +802,7 @@ void player_step_end(void)
 {
     if (!session.player.in_command) return;
     session.player.in_command = false;
-    xpp::files::serve_reads(nullptr);
+    session.files.stop_serving();
     const PlayStep &st = session.player.steps[static_cast<size_t>(session.player.running)];
     if (session.player.off_script) {
     } else if (session.player.what == Next::input) {
@@ -855,7 +832,7 @@ void player_model_switched(bool loaded)
 {
     if (session.player.loading) {
         session.player.loading = false;
-        xpp::files::serve_reads(nullptr);
+        session.files.stop_serving();
         if (!loaded) {
             close_player();
             if (session.silent) xpp::inbox::close();

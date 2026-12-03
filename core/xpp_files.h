@@ -72,7 +72,9 @@ int size_of(std::string_view path, unsigned long long &size);
    begin under it. The bytes go to the hidden temp file meanwhile, which
    no model reads. */
 struct Put;
-int put_begin(std::string_view name, unsigned long long cap, Put *&put);
+/* may_put, when given, is asked first whether name may be written (a recording's replay confines its writes: false
+   is XPP_FILES_IO, as a write the system refused); the HTTP route, on its own thread, gives none */
+int put_begin(std::string_view name, unsigned long long cap, Put *&put, bool (*may_put)(std::string_view name) = nullptr);
 int put_write(Put &put, std::string_view bytes);
 void put_abort(Put *put);
 int put_commit(Put *put, unsigned long long &size, std::string &sha256);
@@ -104,7 +106,7 @@ struct CommandResult {
     unsigned long long size = 0;
     std::vector<FileEntry> files;
 };
-CommandResult command(std::string_view op, const char *name_json, const char *data_json);
+CommandResult command(std::string_view op, const char *name_json, const char *data_json, bool (*may_put)(std::string_view name) = nullptr);
 /* A core write's failure, preserving errno before UI notification, at its
    load line or command/recording step; permission denial has its own advice. */
 Error write_error(std::string where, std::string_view file);
@@ -138,29 +140,19 @@ PathCheck resolve_path(std::string_view path, std::string_view folder);
 /* Read a plain file inside folder, or an outside one the caller has the
    user's approval for (allowed_outside: resolve_path's text of each);
    refuse traversal and linked descendants.
-   The caller owns the returned stream. Replay's saved reads remain isolated. */
+   The caller owns the returned stream. */
 FILE *open_read_within(std::string_view path, std::string_view folder, std::span<const std::string> allowed_outside);
-/* While set, observer(path) is called on every file open_stream (so
-   xpp_io.h's readers too) has just opened for reading only (a mode "r" or
-   "rb"): what a recording embeds (W59a, json_record.cpp). The core
-   thread's alone; nullptr stops it. */
-void observe_reads(void (*observer)(const std::string &path));
-/* While set, a file outside the scratch folders that the core opens for
-   reading with open_stream (so xpp_io.h's readers too) is the server's:
-   server(path, &copy) is true with copy the file to open in its place,
-   false for a file it does not hold, which is then not there: nothing is
-   read from the disk. exists(path) is true for a file server(path,
-   nullptr) holds, else asks the disk (a file about to be written). A
-   recording's replay serves the files its steps read (W59b,
-   json_player.cpp). The core thread's alone; nullptr stops it. */
-void serve_reads(bool (*server)(const std::string &path, std::string *copy),
-                 bool (*write)(std::string_view path, bool opening, int kind) = nullptr);
-/* serve_reads is set: a recording's step is running */
-bool serving_reads();
-/* While replay serves reads, writes stay in private scratch or the server's
-   allowed output folder. opening confirms an existing output only once;
-   atomic create/replace recheck the same path without another question. */
-bool write_path_ok(std::string_view path, bool opening = false);
+/* resolve_path's answer to a read: a path inside the folder, or outside it and among the ones the user approved
+   (allowed_outside, resolve_path's text of each); never a refused one */
+bool read_allowed(const PathCheck &checked, std::span<const std::string> allowed_outside);
+/* a file a recording holds and its replay serves: a model's own file, not the program's (the per-user settings, the
+   system's description of the machine, the folder's .xppautx: the user's and the program's, which a replay neither
+   serves from the recording nor records as read by the model, W220, W294, W791) and not in a scratch folder */
+bool recordable(std::string_view path);
+/* While replay serves reads, writes stay in private scratch or the folder `write` allows (nullptr: scratch alone):
+   write(path, opening, kind) decides, kind being what lies at path now. A plain name, and no link, folder or device
+   there already. opening confirms an existing output only once. errno is EACCES when refused. */
+bool replay_write_ok(std::string_view path, bool opening = false, bool (*write)(std::string_view path, bool opening, int kind) = nullptr);
 /* the descriptor a standard stream (stdout, stderr) writes through, given
    one (the null device) if it has none: the Windows exe is a GUI-subsystem
    program, and started with no console (Explorer, a shortcut,
@@ -171,7 +163,7 @@ bool write_path_ok(std::string_view path, bool opening = false);
 int stream_fd(FILE *f);
 /* Creates path for writing, failing when it exists already (a link
    included, which is never followed): the temp files of a replace, in the folder of the file they replace, which the
-   writer prepared (prepare_write_folder) a moment before: only the write guard is asked again.
+   writer prepared (prepare_write_folder) a moment before.
    binary false is text mode ("w"), true binary ("wb"). NULL on failure. */
 FILE *create_new(std::string_view path, bool binary);
 /* path names a file or a folder */

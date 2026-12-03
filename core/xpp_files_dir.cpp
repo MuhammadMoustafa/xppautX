@@ -160,7 +160,7 @@ bool dir_writable(std::string_view dir)
         constexpr int probe_attempts = 100; /* Skip exclusive names left by an interrupted probe. */
         for (int attempt = 0; attempt < probe_attempts; ++attempt) {
             const std::string probe = xpp::format("{}/{}{}-{}", dir, PROBE_PREFIX, own_pid(), attempt);
-            xpp::UniqueFile fp(create_plain(probe, true));
+            xpp::UniqueFile fp(create_new(probe, true));
             if (!fp) {
                 if (errno == EEXIST || errno == ELOOP) continue;
                 return false;

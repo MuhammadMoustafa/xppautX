@@ -27,9 +27,6 @@
 #include "xpp_path.h" /* SEP and SEPARATORS, the folder syntax these primitives share */
 
 namespace xpp::files {
-/* Owner-only exclusive open: create_new guards a user write; dir_writable
-   checks the parent and uses it only for its own unique, hidden probe. */
-FILE *create_plain(std::string_view path, bool binary);
 /* One anchor rule for reads and folder walks. The caller supplies absolute
    paths, normalized for resolve_path, raw for walks that must check ../ too.
    Only components below their common ancestor cross the trust boundary. */

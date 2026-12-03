@@ -33,7 +33,7 @@ namespace {
 Result<std::string> due(Session &s, const Command &, const Arguments &, const Place &)
 {
     ResultObject result;
-    if (files::serving_reads()) return result.boolean("due", false).done();
+    if (s.model().fs->serving_reads()) return result.boolean("due", false).done();
     const Result<bool> now = settings::update_check_due(*s.model().fs);
     /* a bad settings file is shown by the commands that use it; here the check is simply not made */
     if (!now) xpp::log(XPP_LOG_INFO, "{}\n", now.error().text());
@@ -49,9 +49,9 @@ Result<std::string> report_failure(Session &, const Command &, const Arguments &
 
 /* downloads the release file the release list named for this installation and prepares it (xpp_install.h): a portable copy's
    program is swapped in, an installer's file is kept; Stop ends the download, naming where it got to */
-Result<std::string> download(Session &, const Command &command, const Arguments &args, const Place &place)
+Result<std::string> download(Session &s, const Command &command, const Arguments &args, const Place &place)
 {
-    if (files::serving_reads()) return fail(command.name, "a recording's replay downloads nothing", place);
+    if (s.model().fs->serving_reads()) return fail(command.name, "a recording's replay downloads nothing", place);
     const update::ReleaseFile file{args.get<std::string>("url"), args.get<std::string>("name"),
                                    static_cast<unsigned long long>(args.get<long long>("size")), args.get<std::string>("digest")};
     if (const auto why = update::file_problem(file)) return fail(command.name, "the release file is refused: " + *why, place);
@@ -84,10 +84,10 @@ Result<std::string> download(Session &, const Command &command, const Arguments 
 
 /* the kept installer file of an earlier download, checked again against its record; a file that fails is removed and the log says why
    (the page asks once when it opens, after update.due) */
-Result<std::string> pending(Session &, const Command &, const Arguments &, const Place &)
+Result<std::string> pending(Session &s, const Command &, const Arguments &, const Place &)
 {
     ResultObject result;
-    if (files::serving_reads()) return result.boolean("pending", false).done();
+    if (s.model().fs->serving_reads()) return result.boolean("pending", false).done();
     const Result<std::optional<update::Pending>> kept = update::pending(update::running_plan());
     if (!kept) xpp::log(XPP_LOG_WARN, "{}\n", Error{kept.error().where, "The kept update is removed: " + kept.error().what, kept.error().place}.text());
     if (!kept || !*kept) return result.boolean("pending", false).done();
@@ -95,9 +95,9 @@ Result<std::string> pending(Session &, const Command &, const Arguments &, const
 }
 
 /* the page found the kept update is not newer than this program (it was installed another way) */
-Result<std::string> discard(Session &, const Command &, const Arguments &, const Place &)
+Result<std::string> discard(Session &s, const Command &, const Arguments &, const Place &)
 {
-    if (!files::serving_reads()) update::discard_pending();
+    if (!s.model().fs->serving_reads()) update::discard_pending();
     return ResultObject().boolean("discarded", true).done();
 }
 
@@ -113,7 +113,7 @@ std::string reopen_target(const Session &s)
    started and this one quits; a cancelled question changes nothing */
 Result<std::string> switch_program(Session &s, const Command &command, const Arguments &args, const Place &place, bool installer)
 {
-    if (files::serving_reads()) return fail(command.name, "a recording's replay restarts nothing", place);
+    if (s.model().fs->serving_reads()) return fail(command.name, "a recording's replay restarts nothing", place);
     if (program.page == XppProgram::Page::none) return fail(command.name, "only the window and the browser page restart xppautX", place);
     /* checked before the question: a restart is a portable copy's, an install an installer's (start_installer checks which) */
     const update::Plan plan = update::running_plan();

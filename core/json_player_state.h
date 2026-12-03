@@ -40,8 +40,6 @@ struct Player {
     bool intact = true;
     std::vector<PlayStep> steps;
     std::unique_ptr<xpp::TempDir> work;   /* the replay's working folder */
-    std::unique_ptr<xpp::TempDir> copies; /* the served files' copies; both folders are in the recording's folder's .xppautx/tmp (W791) */
-    std::vector<std::string> copy_of;     /* per section: its copy, "" not written */
     bool loading = false;                 /* its model's load is requested */
     bool play_after_load = false;
     bool wait_for_page = false; /* Initial autoplay must be visible after the page subscribes. */

@@ -36,7 +36,7 @@ Result<std::vector<std::string>> load_recent(FileSystem &fs);
 /* `model` (an absolute path) first in the file, the rest after it without a
    repeat of it and cut at settings::MAX_RECENT_MODELS. The file is read first: a bad one is
    the error, left as it is. Nothing is kept while a recording plays
-   (files::serving_reads): that is not the user opening it. */
+   (FileSystem::serving_reads): that is not the user opening it. */
 Result<> note(FileSystem &fs, std::string_view model);
 } // namespace xpp::recent
 namespace xpp::examples {

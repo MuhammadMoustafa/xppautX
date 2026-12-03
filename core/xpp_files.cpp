@@ -193,7 +193,7 @@ xpp::files::CommandResult listing()
     return result;
 }
 
-xpp::files::CommandResult run_command(std::string_view op, const char *name_json, const char *data_json)
+xpp::files::CommandResult run_command(std::string_view op, const char *name_json, const char *data_json, bool (*may_put)(std::string_view name))
 {
     if (op == "list") return listing();
     xpp::files::CommandResult result;
@@ -212,7 +212,7 @@ xpp::files::CommandResult run_command(std::string_view op, const char *name_json
     int st;
     if (op == "put") {
         xpp::files::Put *put;
-        st = xpp::files::put_begin(name, XPP_FILES_CAP, put);
+        st = xpp::files::put_begin(name, XPP_FILES_CAP, put, may_put);
         if (st == XPP_FILES_OK) {
             st = put_base64(*put, data_json);
             if (st == XPP_FILES_OK) st = xpp::files::put_commit(put, result.size, result.sha);
@@ -258,7 +258,6 @@ namespace xpp::files {
 
 int replace_file(std::string_view from, std::string_view to)
 {
-    if (!write_path_ok(to)) return -1;
     return rename_over(std::string(from).c_str(), std::string(to).c_str());
 }
 
@@ -312,7 +311,7 @@ int output_status(std::string_view path)
     return status==XPP_FILES_NOT_FOUND ? XPP_FILES_OK : status;
 }
 
-int put_begin(std::string_view name, unsigned long long cap, Put *&put)
+int put_begin(std::string_view name, unsigned long long cap, Put *&put, bool (*may_put)(std::string_view name))
 {
     put = nullptr;
     if (!name_ok(name)) return XPP_FILES_BAD_NAME;
@@ -322,6 +321,7 @@ int put_begin(std::string_view name, unsigned long long cap, Put *&put)
         p->name = name;
         const int k = output_status(p->name);
         if (k != XPP_FILES_OK) return k;
+        if (may_put && !may_put(p->name)) return XPP_FILES_IO;
         p->cap = cap;
         p->w = xpp::Writer::binary(p->name); /* hidden (a leading dot): neither listed nor reachable by name */
         if (!p->w) return XPP_FILES_IO;
@@ -385,9 +385,9 @@ const char *ask_mode(std::string_view title)
     return "write";
 }
 
-CommandResult command(std::string_view op, const char *name_json, const char *data_json)
+CommandResult command(std::string_view op, const char *name_json, const char *data_json, bool (*may_put)(std::string_view name))
 {
-    return run_command(op, name_json, data_json);
+    return run_command(op, name_json, data_json, may_put);
 }
 
 Error write_error(std::string where, std::string_view file)
@@ -441,14 +441,6 @@ void copy_file(const char *first, const char *to)
 
 namespace {
 
-/* observe_reads()'s observer and serve_reads()'s server (the core
-   thread's) */
-void (*read_observer)(const std::string &path);
-struct FileServer {
-    bool (*read)(const std::string &path, std::string *copy) = nullptr;
-    bool (*write)(std::string_view path, bool opening, int kind) = nullptr;
-} read_server;
-
 /* a file in the per-user settings folder (the keymap): the user's, not the model's, so a replay neither serves
    it from the recording nor records it as a file the model read (W220: the keymap hello sent while a
    recording opened could not read settings.json and said "default") */
@@ -473,30 +465,12 @@ bool model_state(std::string_view path)
     return false;
 }
 
-/* a file a recording neither holds nor serves */
-bool not_the_models(std::string_view path) { return user_settings(path) || machine_file(path) || model_state(path); }
-
-/* a read the server has a say in */
-bool served_read(std::string_view path) { return read_server.read && !not_the_models(path) && !xpp::files::is_scratch(path); }
-
-/* a read the observer is told of */
-void observe_read(std::string_view path)
-{
-    if (read_observer && !not_the_models(path)) read_observer(std::string(path));
-}
-
 } // namespace
 
-void observe_reads(void (*observer)(const std::string &path)) { read_observer = observer; }
+bool recordable(std::string_view path) { return !user_settings(path) && !machine_file(path) && !model_state(path) && !is_scratch(path); }
 
-void serve_reads(bool (*server)(const std::string &path, std::string *copy),
-                 bool (*write)(std::string_view path, bool opening, int kind)) { read_server = {server, write}; }
-
-bool serving_reads() { return read_server.read != nullptr; }
-
-bool write_path_ok(std::string_view path, bool opening)
+bool replay_write_ok(std::string_view path, bool opening, bool (*write)(std::string_view path, bool opening, int kind))
 {
-    if (!read_server.read) return true;
     const auto [dir, base] = split_path(absolute(path));
     /* Replay creates only plain files: no traversal, subdirectory or link
        can turn its own scratch folder into a path to the user's files. */
@@ -505,7 +479,7 @@ bool write_path_ok(std::string_view path, bool opening)
     /* Writer's exclusive temporary has a leading dot; the rest is a
        plain name, checked by the same owner as its eventual target. */
     const std::string_view plain = std::string_view(base).starts_with('.') ? std::string_view(base).substr(1) : base;
-    const bool allowed = read_server.write ? read_server.write(path, opening, kind) : is_scratch(dir, true);
+    const bool allowed = write ? write(path, opening, kind) : is_scratch(dir, true);
     if (allowed && name_ok(plain) && (kind == XPP_FILES_OK || kind == XPP_FILES_NOT_FOUND)) return true;
     errno = EACCES;
     return false;
@@ -563,19 +537,20 @@ PathCheck resolve_path(std::string_view path, std::string_view folder)
     return {PathKind::outside, parts.empty() ? std::string() : parts.back().path};
 }
 
+bool read_allowed(const PathCheck &checked, std::span<const std::string> allowed_outside)
+{
+    return checked.kind == PathKind::inside ||
+           (checked.kind == PathKind::outside && std::ranges::find(allowed_outside, checked.path) != allowed_outside.end());
+}
+
 FILE *open_read_within(std::string_view path, std::string_view folder, std::span<const std::string> allowed_outside)
 {
     const PathCheck c = resolve_path(path, folder);
-    const bool allowed = c.kind == PathKind::inside ||
-                         (c.kind == PathKind::outside && std::ranges::find(allowed_outside, c.path) != allowed_outside.end());
-    if (!allowed) { errno = EACCES; return nullptr; }
-    const std::string &checked = c.path;
-    if (served_read(path)) return open_stream(path, "rb");
+    if (!read_allowed(c, allowed_outside)) { errno = EACCES; return nullptr; }
     xpp::UniqueFile fp;
     unsigned long long size;
-    const int status = open_plain(checked.c_str(), fp, size);
+    const int status = open_plain(c.path.c_str(), fp, size);
     if (status != XPP_FILES_OK) { errno = status == XPP_FILES_NOT_FOUND ? ENOENT : EACCES; return nullptr; }
-    observe_read(path);
     return fp.release();
 }
 
@@ -602,33 +577,11 @@ bool prepare_write_folder(std::string_view file)
 FILE *open_stream(std::string_view path, const char *mode)
 {
     const bool reading = mode[0] == 'r' && !std::strchr(mode, '+');
-    if (!reading && (!write_path_ok(path, true) || !prepare_write_folder(path))) return nullptr;
-    std::string name, copy;
-    bool served = false;
-    try {
-        name = path;
-        if (reading && served_read(path)) {
-            if (!read_server.read(name, &copy)) {
-                errno = ENOENT;
-                return nullptr;
-            }
-            served = true;
-        }
-    } catch (const std::bad_alloc &) {
-        xpp::out_of_memory("serving a file");
-    }
-    FILE *f = std::fopen(served ? copy.c_str() : name.c_str(), mode);
-    if (f && reading) observe_read(name);
-    return f;
+    if (!reading && !prepare_write_folder(path)) return nullptr;
+    return std::fopen(std::string(path).c_str(), mode);
 }
 
 FILE *create_new(std::string_view path_view, bool binary)
-{
-    if (!write_path_ok(path_view)) return nullptr;
-    return create_plain(path_view, binary);
-}
-
-FILE *create_plain(std::string_view path_view, bool binary)
 {
     const std::string path(path_view);
     int fd = create_fd(path.c_str(), binary);
@@ -645,7 +598,6 @@ bool exists(std::string_view path_view)
 {
     const std::string path(path_view);
     Stat st;
-    if (served_read(path) && read_server.read(path, nullptr)) return true;
     return stat_follow(path.c_str(), &st) == 0;
 }
 
@@ -659,7 +611,7 @@ void copy(std::string_view from, std::string_view to)
 void move(std::string_view from_view, std::string_view to_view)
 {
     const std::string from(from_view), to(to_view);
-    if (!write_path_ok(to, true) || !prepare_write_folder(to)) {
+    if (!prepare_write_folder(to)) {
         xpp::log(XPP_LOG_ERROR, "{}\n", write_error("move", to).text());
         return;
     }
@@ -687,7 +639,7 @@ bool log_open_file(std::string_view path)
     log_settings.file_path.clear();
     if (path.empty()) return true;
     /* the log is shared by every xppautX on the folder: appended to, emptied only when this is the first (open_shared_log_fd) */
-    if (files::write_path_ok(path, true) && files::prepare_write_folder(path)) {
+    if (files::prepare_write_folder(path)) {
         const int fd = files::open_shared_log_fd(std::string(path).c_str());
         if (fd >= 0) {
             log_settings.file = fdopen(fd, "a");

@@ -55,6 +55,9 @@ struct HelloInfo {
     std::function<void(std::string_view line)> page_emit;
     std::function<void(const char *title)> page_title;
 };
+/* the file system every load and Model of this client reads and writes through (Model::fs): disk, with the recording's say over a
+   model's files while one is made or played (json_recording_fs.h); the program's start asks it before the first load */
+FileSystem &json_ui_files(FileSystem &disk);
 void json_ui_install(HelloInfo hello, bool silent = false); /* protocol, or no interface */
 void json_ui_loop(void);           /* read and run commands until EOF */
 /* xppautX model.ode --silent: load the model with no interface, then run

@@ -30,7 +30,6 @@ struct Recorder {
     std::optional<recx::Recording> rec;
     std::string note; /* for the next step */
     StepTaken step;
-    bool reading = false;        /* file_read() is reading a file itself */
 };
 
 } // namespace xpp::json

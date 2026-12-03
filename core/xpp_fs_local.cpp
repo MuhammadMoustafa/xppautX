@@ -29,11 +29,10 @@ private:
     Writer w_;
 };
 
-/* failure at the place the caller named (a model line, a recording's step), unless reads are served: then the
-   system's own place stays */
+/* failure at the place the caller named (a model line, a recording's step) */
 Error placed_at(Error failure, const Place &at)
 {
-    if ((!at.file.empty() || !at.source.empty()) && !files::serving_reads()) failure.place = at;
+    if (!at.file.empty() || !at.source.empty()) failure.place = at;
     return failure;
 }
 
@@ -77,9 +76,6 @@ Result<> LocalFileSystem::check_destination(std::string_view path, const Place &
     if (status == XPP_FILES_OK) return {};
     Error failure = status == XPP_FILES_IO ? files::write_error("save", path)
                                            : Error{"save", xpp::format("Cannot save {}: {}", path, files::status_text(status)), command_place()};
-    /* A replay's path guard must stop the step before later commands run,
-       even when the basename was rejected before a Sink could open it. */
-    files::write_path_ok(path, true);
     return std::unexpected(placed_at(std::move(failure), at));
 }
 
@@ -136,7 +132,7 @@ Result<> LocalFileSystem::remove_config(std::string_view where, std::string_view
     return {};
 }
 
-bool LocalFileSystem::serving_reads() { return files::serving_reads(); }
+bool LocalFileSystem::serving_reads() { return false; }
 
 std::string LocalFileSystem::absolute(std::string_view path) { return files::absolute(path); }
 std::string LocalFileSystem::working_dir() { return files::working_dir(); }

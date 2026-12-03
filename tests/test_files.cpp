@@ -632,20 +632,16 @@ TEST_CASE("test_files")
         CHECK(xpp::files::exists(scratch.c_str()));
         /* A sent recording can write its own plain outputs, but cannot
            write outside scratch or through a nested directory/link. */
-        xpp::files::serve_reads([](const std::string &, std::string *) { return false; });
         std::string inside = scratch + "/fort.7";
-        std::FILE *f7 = xpp::files::open_stream(inside.c_str(), "w");
+        CHECK(xpp::files::replay_write_ok(inside, true));
+        std::FILE *f7 = xpp::files::create_new(inside, false);
         CHECK(f7 != nullptr);
         if (f7) std::fclose(f7);
         const std::string current = xpp::files::working_dir();
         CHECK(chdir(scratch.c_str()) == 0);
-        CHECK(!xpp::files::is_scratch("fort.7"));
-        std::FILE *relative = xpp::files::open_stream("fort.7", "r");
-        CHECK(relative == nullptr); /* a relative read must consult the recording */
-        if (relative) std::fclose(relative);
+        CHECK(!xpp::files::is_scratch("fort.7")); /* a relative name is not a scratch file, whatever the folder it is read in */
         CHECK(chdir(current.c_str()) == 0);
-        CHECK(xpp::files::open_stream("n.txt", "w") == nullptr);
-        CHECK(!xpp::files::exists("n.txt"));
+        CHECK(!xpp::files::replay_write_ok("n.txt"));
         const std::string nested = scratch + "/nested";
 #ifdef _WIN32
         CHECK(_mkdir(nested.c_str()) == 0);
@@ -653,9 +649,7 @@ TEST_CASE("test_files")
         CHECK(mkdir(nested.c_str(), 0700) == 0);
 #endif
         const std::string outside = nested + "/outside.txt";
-        CHECK(xpp::files::open_stream(outside, "w") == nullptr);
-        CHECK(!xpp::files::exists(outside));
-        xpp::files::serve_reads(nullptr);
+        CHECK(!xpp::files::replay_write_ok(outside));
         CHECK(rmdir(nested.c_str()) == 0);
         xpp::files::remove_temp_dir(scratch.c_str());
         CHECK(!xpp::files::exists(scratch.c_str()));
@@ -679,20 +673,17 @@ TEST_CASE("test_files")
         CHECK(real_scratch == std::filesystem::canonical(linked_scratch).string());
         CHECK(xpp::files::is_scratch(real_scratch, true));
         CHECK(!xpp::files::is_scratch(linked_scratch, true));
-        xpp::files::serve_reads([](const std::string &, std::string *) { return false; });
-        for (const std::string &root : {real_scratch, linked_scratch}) {
-            CHECK(xpp::files::write_path_ok(root + "/run1.dat") == (root == real_scratch));
-            std::FILE *out = xpp::files::open_stream(root + "/run1.dat", "w");
-            CHECK((out != nullptr) == (root == real_scratch));
-            if (out) std::fclose(out);
-        }
+        for (const std::string &root : {real_scratch, linked_scratch})
+            CHECK(xpp::files::replay_write_ok(root + "/run1.dat") == (root == real_scratch));
+        std::FILE *out = xpp::files::create_new(real_scratch + "/run1.dat", false);
+        CHECK(out != nullptr);
+        if (out) std::fclose(out);
         const std::string escape = real_scratch + "/escape";
         CHECK(symlink(real_base.c_str(), escape.c_str()) == 0);
-        CHECK(!xpp::files::write_path_ok(escape + "/outside.dat"));
+        CHECK(!xpp::files::replay_write_ok(escape + "/outside.dat"));
         CHECK(!xpp::files::is_scratch(escape + "/outside.dat"));
-        CHECK(!xpp::files::write_path_ok(real_scratch + "/../outside.dat"));
+        CHECK(!xpp::files::replay_write_ok(real_scratch + "/../outside.dat"));
         CHECK(unlink(escape.c_str()) == 0);
-        xpp::files::serve_reads(nullptr);
         xpp::files::remove_temp_dir(real_scratch);
         CHECK(unlink(alias.c_str()) == 0);
         if (previous) CHECK(setenv("TMPDIR", saved_tmp.c_str(), 1) == 0);

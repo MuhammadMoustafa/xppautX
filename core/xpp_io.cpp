@@ -111,7 +111,7 @@ template <class Ptr>
 Ptr writer_open(std::string_view path, bool binary)
 {
     try {
-        if (path.empty() || !xpp::files::write_path_ok(path, true) || !xpp::files::prepare_write_folder(path)) return nullptr;
+        if (path.empty() || !xpp::files::prepare_write_folder(path)) return nullptr;
         Ptr w = new_state<Ptr>();
         if (!w) throw std::bad_alloc();
         w->target = path;
@@ -157,13 +157,6 @@ std::optional<std::string_view> LineReader::next()
     State &r = *state_;
     if (!read_line(r.fp(), r.line)) return std::nullopt;
     return std::string_view(r.line);
-}
-
-std::string LineReader::line(int n)
-{
-    for (int i = 1; std::optional<std::string_view> l = next(); i++)
-        if (i == n) return std::string(*l);
-    return {};
 }
 
 /* ---- Writer ----------------------------------------------------------- */

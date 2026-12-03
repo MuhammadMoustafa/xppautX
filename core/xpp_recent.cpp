@@ -23,7 +23,7 @@ Result<std::vector<std::string>> load_recent(FileSystem &fs)
 Result<> note(FileSystem &fs, std::string_view model)
 {
     /* a recording playing is not the user opening models: it keeps no list of theirs */
-    if (files::serving_reads()) return {};
+    if (fs.serving_reads()) return {};
     return settings::update_state(fs, [&](settings::State &s) {
         settings::remember_newest(s.recent_models, std::string(model), settings::MAX_RECENT_MODELS);
     });

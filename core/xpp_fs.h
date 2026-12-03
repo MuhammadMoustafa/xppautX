@@ -94,7 +94,7 @@ public:
        reads) when it cannot be opened */
     virtual Result<std::unique_ptr<Sink>> open_sink(std::string_view path, bool binary, const Place &at) = 0;
     /* nothing when path may be written (status OK); else the error naming the file and why (and `at` as its place
-       as above, else the command's), after the replay's path guard was told (write_path_ok) */
+       as above, else the command's), after the replay's path guard was told (json_recording_fs.h) */
     virtual Result<> check_destination(std::string_view path, const Place &at) = 0;
     /* path is a safe destination: a plain base name, and no link, folder or device already there */
     virtual bool destination_ok(std::string_view path) = 0;
@@ -134,7 +134,7 @@ public:
     virtual Result<std::optional<std::string>> read_config(std::string_view where, std::string_view name, std::size_t limit) = 0;
     virtual Result<> write_config(std::string_view where, std::string_view name, std::string_view bytes) = 0;
     virtual Result<> remove_config(std::string_view where, std::string_view name) = 0;
-    /* a recording's replay supplies the files it reads (files::serve_reads): nothing is imported from or written to
+    /* a recording's replay supplies the files it reads (json_recording_fs.h): nothing is imported from or written to
        the disk behind its back */
     virtual bool serving_reads() = 0;
     /* path itself when it is absolute, else under the working folder */

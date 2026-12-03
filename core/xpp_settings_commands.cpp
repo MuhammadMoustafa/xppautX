@@ -105,7 +105,7 @@ void apply_effective(Session &s)
 Result<std::string> configure_settings(Session &s, const Command &command, const Arguments &args, const Place &place)
 {
     const std::string group = args.get<std::string>(GROUP_KEY);
-    if (files::serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
+    if (s.model().fs->serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
     if (group == "keymap") return fail(command.name, "the keymap is set by the keymap commands", place);
     if (folder_without_model(s, args)) return fail(command.name, NO_MODEL_OPEN, place);
     const std::vector<std::pair<std::string, std::string>> given = args.map<std::string>(VALUES_KEY);
@@ -130,7 +130,7 @@ Result<std::string> reset_setting(Session &s, const Command &command, const Argu
 {
     const std::string group = args.get<std::string>("group");
     const std::string key = args.get<std::string>("key");
-    if (files::serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
+    if (s.model().fs->serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
     if (folder_without_model(s, args)) return fail(command.name, NO_MODEL_OPEN, place);
     const Result<> saved = settings::reset_setting(*s.model().fs, target_of(s, args), group, key);
     if (!saved) return fail(command.name, saved.error().text(), place);
@@ -142,7 +142,7 @@ Result<std::string> reset_setting(Session &s, const Command &command, const Argu
    model folder, never given; a file that is not there, or a link in its place, is refused (the reader's rule). */
 Result<std::string> open_settings_file(Session &s, const Command &command, const Arguments &args, const Place &place)
 {
-    if (files::serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
+    if (s.model().fs->serving_reads()) return fail(command.name, "a recording's replay leaves the settings files alone", place);
     const Result<std::optional<std::string>> file = settings::existing_file(*s.model().fs, target_of(s, args));
     if (!file) return fail(command.name, file.error().text(), place);
     if (!*file) return fail(command.name, "No file yet: change a value to make it", place);

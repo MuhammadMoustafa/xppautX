@@ -31,6 +31,7 @@
 
 #include <cctype>
 #include <cstring>
+#include <limits>
 #include <new>
 #include <optional>
 #include <string>
@@ -117,20 +118,15 @@ void add_model_files(const xpp::Model &m)
     for (const xpp::ModelFile &f : m.record->files) recx::add_file(*session.recorder.rec, f);
 }
 
-/* xpp::files::observe_reads' observer: a file the core opened for reading,
-   embedded when it is the user's (not in a scratch folder: text as it
-   is, any other file, a .snapx, as base64), and named by
-   the step that read it */
-void file_read(const std::string &path)
+/* the recording file system's observer: a file of the model's the core read (never one in a scratch folder),
+   embedded (text as it is, any other file, a .snapx, as base64), and named by the step that read it */
+void file_read(xpp::FileSystem &disk, const std::string &path)
 {
-    if (!session.recorder.rec || session.recorder.reading || xpp::files::is_scratch(path)) return;
+    if (!session.recorder.rec) return;
     try {
-        std::string bytes;
-        session.recorder.reading = true;
-        const bool read = xpp::read_bytes(path, bytes);
-        session.recorder.reading = false;
-        if (!read) return;
-        const size_t section = recx::add_file(*session.recorder.rec, {path, std::move(bytes)});
+        xpp::Result<std::string> bytes = disk.read("recording", path, std::numeric_limits<std::size_t>::max());
+        if (!bytes) return;
+        const size_t section = recx::add_file(*session.recorder.rec, {path, std::move(*bytes)});
         if (session.recorder.step.open) session.recorder.step.files.push_back(section);
     } catch (const std::bad_alloc &) {
         xpp::out_of_memory("recording a file");
@@ -153,7 +149,7 @@ xpp::Result<> start(xpp::Session &s)
     session.recorder = Recorder{};
     session.recorder.rec = std::move(r);
     add_model_files(s.model());
-    xpp::files::observe_reads(file_read);
+    session.files.observe(file_read);
     return {};
 }
 
@@ -192,7 +188,7 @@ xpp::Result<std::optional<Saved>> stop(const xpp::Session &s, const std::string 
     const std::string done = xpp::format("Recorded {} steps in {}", steps.size(), file);
     xpp::log(XPP_LOG_INFO, "{}\n", done);
     bottom_msg(0, done);
-    xpp::files::observe_reads(nullptr);
+    session.files.observe(nullptr);
     const Saved saved{file, steps.size()};
     session.recorder = Recorder{};
     return saved;

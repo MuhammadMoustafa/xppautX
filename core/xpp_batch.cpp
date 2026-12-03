@@ -234,7 +234,7 @@ void apply_log_settings(XppLogLevel level, bool to_file, std::optional<XppLogLev
 
 void settings_load(Session &s, const settings::Read *read)
 {
-    if (files::serving_reads()) return;
+    if (s.model().fs->serving_reads()) return;
     const Result<settings::Settings> user = read ? read->settings : settings::load_settings(*s.model().fs);
     const bool read_user_bad = !user;
     const Result<settings::Settings> p = settings::effective_settings(*s.model().fs, user, model_folder(s.model()));
@@ -478,7 +478,7 @@ Loaded load_model(FileSystem &fs, CommandLine cl, int batch, const SavedModel *s
     }
     odex::show_diagnostics(diagnostics);
     /* the log follows the model that is open now, wherever it was loaded from (a replay keeps the user's settings out) */
-    if (loaded && !files::serving_reads()) apply_log_settings((*loaded)->log_level, (*loaded)->log_to_file, cl.log_threshold, model_folder((*loaded)->model()));
+    if (loaded && !fs.serving_reads()) apply_log_settings((*loaded)->log_level, (*loaded)->log_to_file, cl.log_threshold, model_folder((*loaded)->model()));
     return loaded;
 }
 

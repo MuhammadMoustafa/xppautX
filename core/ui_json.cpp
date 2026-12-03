@@ -71,6 +71,8 @@
 #include "recx.h"
 #include "event_registry.h"
 #include "session.h"
+#include "xpp_lines.h"
+#include "xpp_zip.h"
 #include "browse.h"
 #include "json_reader.h"
 #include "format_version.h"
@@ -600,7 +602,12 @@ XppUi make_json_ui(void)
     XppUi u{};
     u.err_msg = j_err_msg;
     u.command_place = j_command_place;
-    u.source_line = [](const std::string &file, int line) { return xpp::LineReader(file).line(line); };
+    u.source_line = [](const std::string &file, int line) -> std::string {
+        /* through the client's file system, so a replay shows the line of the recording's copy of the file; a model's files
+           are held within the session's budget */
+        const xpp::Result<std::string> text = session.files.read("source line", file, xpp::zip::archive_bytes_limit);
+        return text ? std::string(xpp::nth_line(*text, line)) : std::string();
+    };
     u.save_replace = [](bool independent) -> int {
         if (independent && !xpp::ok_or_show(reset_save_decision())) return SAVE_DECLINE;
         record_save_permission();
@@ -700,7 +707,9 @@ void file_command(xpp::Session &, const char *line)
     std::string o;
     get_string(line, "op", o);
     try {
-        auto result = xpp::files::command(o, js_find(line, "name"), js_find(line, "data"));
+        /* a replay's put stays where its writes may go (a file of the model folder the command names is no Sink) */
+        auto result = xpp::files::command(o, js_find(line, "name"), js_find(line, "data"),
+                                          [](std::string_view name) { return session.files.write_allowed(name, true); });
         if (result.error) {
             /* A replayed command belongs to its recording step; name still identifies the requested file. */
             const xpp::Place step = player_place();
@@ -1083,6 +1092,12 @@ void install(bool silent)
 }
 
 } // namespace
+
+FileSystem &json_ui_files(FileSystem &disk)
+{
+    json::session.files.wrap(disk);
+    return json::session.files;
+}
 
 void json_ui_install(HelloInfo hello, bool silent)
 {

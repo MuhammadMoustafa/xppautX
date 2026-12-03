@@ -145,7 +145,9 @@ static constexpr std::string_view CONVERT_DEFAULT_TO = "odex";
 static struct {
     xpp::CommandLine line;
     xpp::settings::Read read;
-    xpp::LocalFileSystem files; /* the disk: every load and the Models it makes read and write through it (xpp_fs.h) */
+    xpp::LocalFileSystem disk; /* the disk (xpp_fs.h) */
+    /* what every load and the Models it makes read and write through: the disk, with a recording's say (ui_json.h) */
+    xpp::FileSystem &files() { return xpp::json_ui_files(disk); }
 } startup;
 
 /* autoX's files are in a directory of this session's own, in the model folder's .xppautx/tmp, made when a run first needs it
@@ -154,15 +156,15 @@ static void start_autox_dir(void)
 {
     /* at exit the folder is the session list's client's: every load hands
        it on to the Session it makes (session.cpp) */
-    atexit([] { xpp::cleanup_autox_dir(startup.files, xpp::autox_parts(xpp::client_session())); });
+    atexit([] { xpp::cleanup_autox_dir(startup.files(), xpp::autox_parts(xpp::client_session())); });
 }
 
 /* the folder of the model the command line names, where its .xppautx is ("" when it names none or the folder is not there) */
 static std::string start_model_folder(const xpp::CommandLine &cl)
 {
     if (cl.model_file.empty()) return {};
-    const std::string folder = xpp::files::split_path(startup.files.absolute(cl.model_file)).first;
-    return startup.files.is_dir(folder) ? folder : std::string();
+    const std::string folder = xpp::files::split_path(startup.files().absolute(cl.model_file)).first;
+    return startup.files().is_dir(folder) ? folder : std::string();
 }
 
 /* what the front end's hello carries that only the program's start knows (ui_json.h) */
@@ -173,7 +175,7 @@ static xpp::HelloInfo hello_info()
                 const xpp::update::Plan plan = xpp::update::running_plan();
                 return xpp::UpdateHow{std::string(xpp::update::install_name(plan.install)), plan.asset_suffix, plan.why};
             },
-            [] { return xpp::recent::start_json(startup.files, xpp::recent::load_recent(startup.files), ",\"examples\":" + xpp::examples::json()); }};
+            [] { return xpp::recent::start_json(startup.files(), xpp::recent::load_recent(startup.files()), ",\"examples\":" + xpp::examples::json()); }};
     info.quit = [](xpp::Session &s, bool saving, bool download) { return xpp_quit(s, saving, download); };
     info.model_may_leave = [](xpp::Session &s, const std::string &file) { return xpp_model_may_leave(s, file); };
     info.load_requested = [](const xpp::Session &now, const xpp::ModelRequest &req) { return xpp::load_requested(now, req); };
@@ -215,7 +217,7 @@ static void run_session(void)
             args[i] = recording->model;
             changed = true;
         } else if (xpp_saved_file_name(model_file)) {
-            saved = xpp_saved_read(startup.files, model_file);
+            saved = xpp_saved_read(startup.files(), model_file);
             if (!saved) exit(1); /* the error message said why, at the file */
             opened = xpp::files::absolute(model_file);
             xpp::files::change_dir(xpp::files::split_path(saved->path).first.c_str());
@@ -241,7 +243,7 @@ static void run_session(void)
     /* a saved file's members are read before the load keeps its model */
     std::function<std::optional<xpp::Error>(xpp::Session &)> check;
     if (saved) check = [&saved](xpp::Session &fresh) { return xpp_saved_check(fresh, *saved); };
-    const xpp::Loaded loaded = xpp::load_model(startup.files, std::move(cl), 0,
+    const xpp::Loaded loaded = xpp::load_model(startup.files(), std::move(cl), 0,
                                                saved ? &saved->model : recording ? &recording->saved : nullptr, check, &startup.read);
     if (!loaded && !silent && xpp::is_no_model(loaded.error())) {
         /* no file named: the start screen, whose Open model is File > Open model's */
@@ -256,7 +258,7 @@ static void run_session(void)
     /* a model named on the command line is a recent one like any opened (a .ode's converted .odex is what is loaded) */
     if (!silent) {
         const xpp::Model &m = (**loaded).model();
-        const auto noted = xpp::recent::note(startup.files, opened.empty() ? xpp::files::absolute(m.this_file, m.load_dir) : opened);
+        const auto noted = xpp::recent::note(startup.files(), opened.empty() ? xpp::files::absolute(m.this_file, m.load_dir) : opened);
         /* a settings file that cannot be read was said once already, with what it costs (settings_load) */
         if (!noted && startup.read.state) xpp::log(XPP_LOG_WARN, "{}\n", noted.error().text());
     }
@@ -299,14 +301,14 @@ int main(int argc, char **argv)
         return 2;
     }
     startup.line = std::move(*parsed);
-    startup.read = xpp::settings::read_all(startup.files);
+    startup.read = xpp::settings::read_all(startup.files());
     program.measure_physical_threads = xpp::cpu::physical_threads;
     const xpp::CommandLine &cl = startup.line;
     const std::string model_folder = start_model_folder(cl);
     {
         /* the log of the model the command line names, as its load will have it (the user's settings, the model folder's on top; a bad file
            is said by the load, settings_load); every load that keeps a model sets it again for its folder (load_model). No folder: stderr. */
-        const xpp::Result<xpp::settings::Settings> kept = xpp::settings::effective_settings(startup.files, startup.read.settings, model_folder);
+        const xpp::Result<xpp::settings::Settings> kept = xpp::settings::effective_settings(startup.files(), startup.read.settings, model_folder);
         xpp::apply_log_settings(kept ? kept->log_level : XPP_LOG_WARN, kept && kept->log_to_file, cl.log_threshold, model_folder);
     }
     if (cl.version) {
@@ -327,7 +329,7 @@ int main(int argc, char **argv)
     }
     if (cl.check && !cl.convert && !cl.model_file.empty() && cl.load_options == 0) {
         xpp::batch_options.check = true;
-        const xpp::odex::CheckReport report = xpp::odex::check_file(startup.files, xpp::program_loader, cl.model_file, xpp::settings::load_services(startup.files, &startup.read));
+        const xpp::odex::CheckReport report = xpp::odex::check_file(startup.files(), xpp::program_loader, cl.model_file, xpp::settings::load_services(startup.files(), &startup.read));
         print_text(report.json);
         return report.status;
     }
@@ -355,12 +357,12 @@ int main(int argc, char **argv)
                 return usage(xpp::format("--to {} is not something --convert writes: one of {}", to, known));
             }
             if (cl.state_file || cl.ani_file) return usage(xpp::format("--to {} does not go with --statefile or --anifile, which write the {} format", to, CONVERT_DEFAULT_TO));
-            return xpp::convert_to_language(startup.files, xpp::program_loader, cl.model_file, *language, xpp::settings::load_services(startup.files, &startup.read));
+            return xpp::convert_to_language(startup.files(), xpp::program_loader, cl.model_file, *language, xpp::settings::load_services(startup.files(), &startup.read));
         }
-        if (cl.state_file) return xpp::convert_state_file(startup.files, xpp::program_loader, cl.model_file, *cl.state_file, xpp::settings::load_services(startup.files, &startup.read));
-        if (cl.ani_file) return xpp::convert_animation_file(startup.files, xpp::program_loader, *cl.ani_file, cl.model_file);
-        if (xpp::files::has_extension(cl.model_file, ".ani")) return xpp::convert_animation_file(startup.files, xpp::program_loader, cl.model_file);
-        return xpp::odex::convert_file(startup.files, xpp::program_loader, cl.model_file, xpp::settings::load_services(startup.files, &startup.read));
+        if (cl.state_file) return xpp::convert_state_file(startup.files(), xpp::program_loader, cl.model_file, *cl.state_file, xpp::settings::load_services(startup.files(), &startup.read));
+        if (cl.ani_file) return xpp::convert_animation_file(startup.files(), xpp::program_loader, *cl.ani_file, cl.model_file);
+        if (xpp::files::has_extension(cl.model_file, ".ani")) return xpp::convert_animation_file(startup.files(), xpp::program_loader, cl.model_file);
+        return xpp::odex::convert_file(startup.files(), xpp::program_loader, cl.model_file, xpp::settings::load_services(startup.files(), &startup.read));
     }
     /* issue #32: the folders of runs that ended without their atexit (a
        kill, Ctrl+C, the watchdog's _exit) go at the next start, --silent
@@ -378,7 +380,7 @@ int main(int argc, char **argv)
                                 xpp::Place{cl.model_file}}.text());
             return 2;
         }
-        return xpp::json_ui_silent(startup.files, xpp::program_loader, startup.line, &startup.read, hello_info());
+        return xpp::json_ui_silent(startup.files(), xpp::program_loader, startup.line, &startup.read, hello_info());
     }
     /* a build without a window is browser mode (--no-open needs --browser: comline.cpp) */
     xpp::Interface interface = cl.interface.value_or(xpp::Interface::window);
