@@ -552,9 +552,6 @@ SOURCES = {'auto07p': 'AUTO-07p 0.9.4', 'xppaut': 'XPPAUT 8.0 (reference/xppaut-
 SUFFIX = {'auto07p': '.auto07p', 'xppaut': '.xppaut'}
 
 
-XPPAUT_TIMED_HOMOCLINIC = 'a timed XPPAUT homoclinic run is not driven: its dialog follows the keys that start it'
-
-
 def check_description(name, d, program, measured=False):
     """The part of the problem both programs need (the Odex, the equations, the start); refused
     with its reason when the program cannot run it the same way (timed, when `measured`)."""
@@ -579,8 +576,6 @@ def check_description(name, d, program, measured=False):
     if homs and (len(homs) != 1 or homs[0]['start'].get('state') != 'current' or 'step' not in homs[0]['start']
                  or (program == 'xppaut' and homs[0]['kind'] != 'homoclinic')):
         raise Refused('HomCont: one run, from the integrated orbit (start current, settle, step); XPPAUT drives homoclinic only')
-    if homs and measured and program == 'xppaut':
-        raise Refused(XPPAUT_TIMED_HOMOCLINIC)
     for r in d['runs']:
         for parameter, _ in r.get('marks', []):
             if parameter != 'T' and parameter not in eqs.slot:
@@ -737,17 +732,22 @@ def keys(win, *ks):
     xdo('key', '--window', win, '--delay', MENU_MS, *ks)
 
 
-def fill_dialog(opener, title, values):
+def fill_dialog(opener, title, values, before_finish=None):
     """Open a dialog with the key `opener` in the AUTO window, type every field, finish it (Return
-    goes to the next field, Tab finishes)."""
+    goes to the next field, Tab finishes). `before_finish` is called just before the finishing key, and its result returned: a
+    dialog whose finish starts the run (Start > Homoclinic) is timed from there."""
+    mark = None
     keys(opener, *title[0])
     win = window(title[1])
     xdo('mousemove', '--window', win, '20', '20')
     for i, v in enumerate(values):
         xdo('key', '--window', win, '--repeat', str(BACKSPACES), '--delay', '5', 'BackSpace')
         xdo('type', '--window', win, '--delay', TYPE_DELAY, '--', str(v))  # '--': a value may start with '-'
+        if i == len(values) - 1 and before_finish:
+            mark = before_finish()
         xdo('key', '--window', win, 'Tab' if i == len(values) - 1 else 'Return')
     wait_for('the dialog to close', lambda: not xdo('search', '--onlyvisible', '--name', title[1]).split(), 30)
+    return mark
 
 
 def solution_parameters(text):
@@ -823,8 +823,12 @@ def xppaut_files(d, odex, eqs, start):
 def execute_xppaut(d, odex, eqs, start, binary, keep, name, measurements=None, process_env=None):
     processes = xppaut_processes(d, odex, start)
     if len(processes) > 1:
-        results = [execute_xppaut(group, odex, eqs, begin, binary, keep, name + suffix, measurements, process_env)
-                   for group, begin, suffix in processes]
+        # each process measures into its own record: the first's start-up, then every run of every process in order
+        parts = [{} if measurements is not None else None for _ in processes]
+        results = [execute_xppaut(group, odex, eqs, begin, binary, keep, name + suffix, part, process_env)
+                   for (group, begin, suffix), part in zip(processes, parts)]
+        if measurements is not None:
+            measurements.update(ready=parts[0]['ready'], runs=[run for part in parts for run in part['runs']])
         return tuple({**a, **b} for a, b in zip(*results))
     (ROOT / 'build').mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='w428-xpp-', dir=ROOT / 'build'))
@@ -912,11 +916,11 @@ def execute_xppaut(d, odex, eqs, start, binary, keep, name, measurements=None, p
             bsize = len(bfile.read_text()) if bfile.exists() else 0
             dsize = len(diag.read_text()) if diag.exists() else 0
             if r['kind'] == 'homoclinic':
-                if measurements is not None:
-                    raise Refused(XPPAUT_TIMED_HOMOCLINIC)
                 c = r['connection']
-                # Start > Homoclinic, from the last integration: the dialog takes both dimensions and the equilibrium (the right one is unused)
-                fill_dialog(auto, (('r', 'h'), 'Homoclinic info'), [c['nunstab'], *c['left'], c['nstab'], *c['right']])
+                # Start > Homoclinic, from the last integration: the dialog takes both dimensions and the equilibrium (the right one is unused);
+                # finishing it starts the run, so a timed run is timed from its finishing key
+                run_start = fill_dialog(auto, (('r', 'h'), 'Homoclinic info'), [c['nunstab'], *c['left'], c['nstab'], *c['right']],
+                                        (lambda: clock(xpp.pid)) if measurements is not None else None)
                 run_keys = None
             elif curve:
                 # LP starts directly; HB/PD/TR offer Two Param (maps' HB starts directly too).

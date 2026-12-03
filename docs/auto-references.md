@@ -2341,7 +2341,7 @@ and `explicit_homoclinic`. Branch switching is W556's. Every gate passes (the di
 into the .ode, presses Initialconds Go, and answers Run > Homoclinic's form (both dimensions and the equilibrium). The run goes in a process of its own,
 before nothing else: after an AUTO run XPPAUT's main window carries the last point's parameter (the homoclinic run's first point had r = 15.10656, the steady
 run's last, and a state of 1e-14 where the orbit's was 1e-4), then it stops with "Division by Zero"; the cause was not isolated, the observation is the log
-of that attempt. A timed XPPAUT homoclinic run is refused (`Refused`), not driven. Its curve is kept and plotted, not gated: its starting data is the
+of that attempt. A timed XPPAUT homoclinic run is driven too (W956 #1039: the clock starts at the Tab that finishes the Homoclinic info form, which starts the run). Its curve is kept and plotted, not gated: its starting data is the
 orbit sampled with the unscaled weight of finding 69 (first-point L2 norm 7.102317 for xppautX's 7.101925 on lorenz_homoclinic, 0.8649229 for 0.8648999 on
 explicit_homoclinic).
 
