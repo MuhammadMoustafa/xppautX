@@ -327,7 +327,7 @@ def execute_run(s, r, diagram, ranges, diagram_data=True):
         # its change-only event then needs an explicit current-value request.
         current = completed(s, dict(cmd='events.subscribe', events=['autox.info', 'autox.options'], diagram=diagram_data))
         stops = [e['stop'] for e in current if e.get('ev') == 'autox.info' and e.get('stop')]
-    if 'expected_error' not in r and (not stops or stops[-1]['why'].startswith('noconv')):
+    if 'expected_error' not in r and (not stops or (stops[-1]['why'].startswith('noconv') and not r.get('ends_unconverged'))):
         raise RuntimeError('autoX failed to converge: ' + str(stops[-1:] or events[-3:]))
     if diagram_data:
         stored = len(diagram.points) - lo

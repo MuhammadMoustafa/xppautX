@@ -19,6 +19,7 @@ from common import (BENCH, REPO, TOOLS, before_series, command, foreign_rerun, d
                     save, selected, sha, short_home, stop_here, summarize, tracked_text, tree_sha, write_plan, W809_NAMES)
 import autoxcompare as comparison
 import auto_reference as reference
+import four_modes
 from comparison_measure import RunClock, process_cpu
 from odex_model import Odex
 from xppclient import Server, open_autox
@@ -53,8 +54,12 @@ REFINEMENT = 10
 # henon_rot_th (the Henon map with a rotation) and explicit_homoclinic (the orbit in closed form). Branch switching is W556's.
 SPECIAL_POINT_DESCRIPTIONS = ('forced_pp_pd', 'forced_pp_ns', 'hen_pd', 'hen_tr', 'lorenz_homoclinic', 'lrz_cycles',
                               'hill_cycles_pd', 'hill_cycles_torus', 'henon_rot_pd', 'henon_rot_tr', 'henon_rot_th', 'explicit_homoclinic')
+ON = '.autox_on'  # the reference name of xppautX's pilot with follow_all_branches on, beside the other programs' (W955)
+# W955 (#1038): the option a description's first run and its cycles set differently, the workload's one value (the jobs take the first run's)
+SHARED_OPTIONS = {'lrz_cycles': {'output.every': 2}}  # the cycles' density, which the near-homoclinic end of the branch needs; the equilibria then store every second point
 CONVERGED = comparison.CONVERGED_REFERENCE  # that run's name where compare_references names a reference
 comparison.REFERENCES.setdefault(CONVERGED, 'the converged exact run')
+comparison.REFERENCES.setdefault(ON, 'xppautX with follow_all_branches on')
 
 
 def description(name):
@@ -103,28 +108,32 @@ def workloads(a):
     fixed = copy.deepcopy(d)
     for r in fixed['runs']:
         r['autox'].update(**{'step.min': abs(r['autox']['step.initial'])}, **{'step.max': abs(r['autox']['step.initial'])}, **{'step.adapt_every': 0}, **{'limits.steps': FIXED_POINT_BUDGET})
-    result = [('P1', d, ['periodic'], True), ('P1-fixed', fixed, ['periodic'], True), ('E1', closure(d, ['steady']), ['steady'], True)]
+    # W955 (#1038): every timed workload is a spec (four_modes.py): the first run, the options its jobs share and the hand runs; E1 and
+    # E2 are P1's and P2's diagrams, which follow_all_branches' cycles make whatever the unit times
+    result = [('P1', four_modes.unified(d), ['periodic'], True), ('P1-fixed', four_modes.unified(fixed), ['periodic'], True), ('E1', four_modes.unified(d), ['steady'], True)]
     mdb = description('ode_motoneuron6c')
-    p2 = closure(mdb, ['periodic'])
-    # A common parameter-bound window on the ascending cycles, before the
-    # legacy spurious BP/failure near .6211; it is not an NMX comparison.
-    p2['runs'][-1]['autox'].update(**{'limits.parameter_max': .62}, **{'limits.steps': 100000})
-    result += [('P2', p2, ['periodic'], True), ('E2', closure(mdb, ['steady']), ['steady'], True)]
+    # A common parameter-bound window on the ascending cycles, before the legacy spurious BP/failure near .6211; it is not an NMX
+    # comparison. The jobs take the first run's options, so the window narrows the whole workload (the equilibria then end at .62, not 1).
+    mdb['runs'][1]['autox'].update(**{'limits.steps': 100000})
+    mdb_options = {'limits.parameter_max': .62}
+    p2 = four_modes.unified(mdb, hand=(), options=mdb_options)
+    result += [('P2', p2, ['periodic'], True), ('E2', copy.deepcopy(p2), ['steady'], True)]
     for n in (50, 100, 200, 350):
         model = models / ('E3-%d.ode' % n)
         model.write_text("par p=0\nx[1..%d]'=-x[j]+p\ndone\n" % n)
         convert(a, model)
         e3 = description('tstauto_bigaut')
         e3['model'] = str(model.with_suffix('.odex'))
-        result.append(('E3-%d' % n, e3, ['steady'], True))
+        result.append(('E3-%d' % n, four_modes.unified(e3), ['steady'], True))
     blocked = description('ode_mu26_blocked')
-    result.append(('T1', closure(blocked, ['hb_soma']), ['hb_soma'], True))
-    t2 = closure(mdb, ['hb_up', 'hb_down'])
-    for r in t2['runs'][1:]:
+    result.append(('T1', four_modes.unified(blocked, hand=('hb_soma',)), ['hb_soma'], True))
+    t2 = copy.deepcopy(mdb)
+    for r in t2['runs'][2:]:
         r['parameters'] = ['CaDen_Max', 'ampPar']
         # DS is arclength of the extended system, not a density increment.
         # Preserve W431's +/-0.1 and DSMAX .5; bound the density in both directions.
         r['autox'].update(**{'limits.parameter_min': 0}, **{'limits.parameter_max': .000336})
+    t2 = four_modes.unified(t2, hand=('hb_up', 'hb_down'), options=mdb_options)
     # The former traces belong to another parameter order/window. Fresh
     # discrepancies are reported by the pilot, never silently transferred;
     # W456 traced the one this window's pilot reported.
@@ -137,7 +146,7 @@ def workloads(a):
     result.append(('T2', t2, ['hb_up', 'hb_down'], True))
     for name in ('ode_mu26_control', 'ode_mu26_blocked', 'ode_ma23'):
         d = description(name)
-        result.append((name, d, [r['name'] for r in d['runs']], True))
+        result.append((name, four_modes.unified(d), [r['name'] for r in d['runs']], True))
     for name in ('tstauto_lecar', 'tstauto_simplefold', 'tstauto_tsthom', 'izh_class1_integrator', 'izh_class2', 'izh_resonator'):
         d = description(name)
         result.append(('V1-' + name if name.startswith('tstauto') else name, d, [r['name'] for r in d['runs']], False))
@@ -145,7 +154,7 @@ def workloads(a):
     # (their own names; the published models first: the README's table in tests/auto), timed (phase 2).
     for name in SPECIAL_POINT_DESCRIPTIONS:
         d = description(name)
-        result.append((name, d, [r['name'] for r in d['runs']], True))
+        result.append((name, four_modes.unified(d, options=SHARED_OPTIONS.get(name)), [r['name'] for r in d['runs']], True))
     if a.check:
         restart = copy.deepcopy(next(d for name, d, _, _ in result if name == 'E3-50'))
         restart['runs'][0]['autox']['limits.steps'] = SMOKE_POINTS
@@ -876,6 +885,13 @@ def auto_threads(a, model):
 def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repetitions=1):
     out = a.out / name / mode
     out.mkdir(parents=True)
+    on = None
+    if d.get('unified'):
+        # W955 (#1038): the workload's spec becomes the other three programs' description and xppautX's with the option on, from
+        # the diagram of the spec's first run with the option on, which holds every branch it finds
+        first = native(a, four_modes.on_description(dict(d, runs=d['runs'][:1])), out / 'pilot-xppautx-on-first', 1, True, 'difference', measured=False)
+        d, on, on_ranges = four_modes.unfold(d, first['data'])
+        save(out / 'description-on.json', on)
     save(out / 'description.json', d)
     original_affinity = os.sched_getaffinity(0)
     os.sched_setaffinity(0, a.cores[:1])
@@ -906,6 +922,13 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
         eqs = reference.Equations(odex, d.get('parameters', {}))
         start = start_values(initial['data'])
         inputs = odex, eqs, start, False
+        refs = {}
+        if on:
+            # the fourth program: xppautX with the option on, the first run's branches read under the names of the runs that follow them
+            on_pilot = native(a, on, out / 'pilot-xppautx-on', 1, True, 'difference', measured=False)
+            on_ranges.update({n: r for n, r in on_pilot['ranges'].items() if n != d['runs'][0]['name']})
+            refs[ON] = reference_of(d, on_pilot['data'], on_ranges)
+            phase('the pilot with follow_all_branches on finished')
         if a.plan:
             # a plan times nothing: T2 is sized as the earlier attempt's pilot was (as a run's own pilot decides), then planned in its sized mode
             sizing = earlier_mode_file(a, name, mode, 'pilot-sizing.json') if name == 'T2' and a.reuse else None
@@ -918,7 +941,7 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
         if not rhs['passed']:
             return stop(dict(passed=False, differences=['%s: the right-hand side check failed, see %s' % (name, out / 'rhs')], measures=[],
                              unavailable=[], traced_differences=[], rhs=rhs, scope='stopped after the right-hand side check'))
-        refs, pilots, unsupported = {}, {}, set()
+        pilots, unsupported = {}, set()
         for program in ('xppaut', 'auto07p'):
             rd = given(copy.deepcopy(d), program)
             measured = not a.check and timed
