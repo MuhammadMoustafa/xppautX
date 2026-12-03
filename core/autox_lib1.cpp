@@ -422,6 +422,10 @@ void special_point_rejected(const iap_type &iap, std::ptrdiff_t ibr, std::ptrdif
                                   f2c::abs(ibr), ntot, kind, ntot, ntot + 1, parameter, why));
 }
 
+/* W958 (#1042): the unit tangent's parameter component below which it is rounding noise, not a direction: the square root of
+   the double epsilon, the accuracy a solve of the bordered Newton system keeps for a component of a unit vector */
+constexpr double autox_flat_tangent = 1.5e-8;
+
 /* W545 (#610): the search LCSPAE (equilibria) and LCSPBV (cycles) share.
    AUTO-07p's secant and Mueller iteration, with its tolerance, stored values
    and early exits, as W356 translated it, and two additions, each for a
@@ -449,7 +453,7 @@ void special_point_rejected(const iap_type &iap, std::ptrdiff_t ibr, std::ptrdif
    state as it was and no note, as though the step had no crossing. */
 template<class Evaluate, class Advance, class Snapshot, class TorusSingular>
 void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample, const char *kind,
-                          bool user_zero, bool ratio_test, bool torus_resonance, const double &parameter,
+                          bool user_zero, bool ratio_test, bool parameter_test, bool torus_resonance, const double &parameter,
                           double &dstest, bool &stepped, const std::function<bool()> *accept,
                           Evaluate evaluate, Advance advance, Snapshot snapshot, TorusSingular torus_singular)
 {
@@ -498,6 +502,19 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
     special_point_rejected(iap, ibr, ntot, kind, parameter,
                            xpp::format("its test is a ratio of consecutive determinants, and its values {:.3g} and {:.3g} at the ends of the step are beyond what a crossing within it gives",
                                        q_start, q_end));
+    return;
+  }
+
+  /* W958 (#1042): a fold is where the parameter turns, so a branch on which it does not move has none: the test, the
+     tangent's parameter component, is rounding noise around zero at both ends of the step. A vertical family is that
+     (the cycles of hill_cycles' second Hopf point at one mu: the test is at most 3e-11 over the branch, each cycle having the
+     multipliers 1, 1 and exp(mu T) twice); a real fold's tangent, even a Hopf start's near one, is far above it
+     (ode_motoneuron6c's: 1e-5). */
+  if (parameter_test && std::max(std::abs(q_start), std::abs(q_end)) <= autox_flat_tangent) {
+    q = q_end;
+    special_point_rejected(iap, ibr, ntot, kind, parameter,
+                           xpp::format("its test, the tangent's parameter component, is {:.3g} and {:.3g} at the ends of the step, rounding noise (below {:.3g}): the parameter does not move there, so it has no turn",
+                                       q_start, q_end, autox_flat_tangent));
     return;
   }
 
@@ -2280,7 +2297,7 @@ locate_special_algebraic(iap_type *iap, rap_type *rap, double *par, std::ptrdiff
   const auto n = static_cast<std::size_t>(iap->ndim);
   const auto np = static_cast<std::size_t>(iap->run->parameter_count);
   const auto na = static_cast<std::size_t>(*m1aaloc) * (n + 1);
-  locate_special_point(*iap, *rap, q, located_kind(fncs), fncs == user_zero_test_algebraic, false,
+  locate_special_point(*iap, *rap, q, located_kind(fncs), fncs == user_zero_test_algebraic, false, fncs == fold_test_algebraic,
       fncs == resonance_test_algebraic && iap->itpst == xpp::AutoxPointKind::NeimarkSacker, par[icp[0]], dstest, stepped, accept,
       [&](bool &chng) {
         return (*fncs)(iap, rap, par, icp, &chng, problem_function, m1aaloc, aa, rlcur, rlold, rldot,
@@ -5935,7 +5952,7 @@ locate_special_boundary(iap_type *iap, rap_type *rap, double *par, std::ptrdiff_
   const auto nfpr = static_cast<std::size_t>(iap->nfpr);
   const auto nu = static_cast<std::size_t>(*ndxloc) * n * iap->ncol;
   const auto nc = static_cast<std::size_t>(iap->nbc + iap->nint + 1);
-  locate_special_point(*iap, *rap, q, located_kind(fncs, *iap), fncs == user_zero_test_boundary, fncs == branch_point_test_boundary,
+  locate_special_point(*iap, *rap, q, located_kind(fncs, *iap), fncs == user_zero_test_boundary, fncs == branch_point_test_boundary, fncs == fold_test_boundary,
       fncs == secondary_bifurcation_test_boundary && iap->isw == 2 && iap->itpst == xpp::AutoxPointKind::NeimarkSacker, par[icp[0]], dstest, stepped, accept,
       [&](bool &chng) {
         return (*fncs)(iap, rap, par, icp, &chng, problem_function, boundary_function, integral_function, p0, p1, ev, rlcur, rlold,

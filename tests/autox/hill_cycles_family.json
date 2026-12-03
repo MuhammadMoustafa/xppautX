@@ -1,0 +1,61 @@
+{
+  "model": "tools/models/hill_cycles.odex",
+  "reason": "W958 (#1042): the cycles of tools/models/hill_cycles.odex's second Hopf point (mu=-c=0.3) are a vertical family: at c+mu=0 the (w,v) pair is an undamped linear oscillator, a cycle of every amplitude at one mu, multipliers 1, 1 and exp(mu T) twice at each (docs/studies/w955_hill_degenerate_family.py). The parameter never turns, so no fold of cycles is labelled.",
+  "parameters": {
+    "d": 0.25,
+    "q": 0.3
+  },
+  "runs": [
+    {
+      "name": "steady",
+      "kind": "equilibrium",
+      "start": {
+        "state": "current"
+      },
+      "parameter": "mu",
+      "autox": {
+        "step.initial": 0.01,
+        "step.min": 1e-05,
+        "step.max": 0.02,
+        "limits.steps": 100,
+        "output.every": 50,
+        "limits.parameter_min": -0.2,
+        "limits.parameter_max": 0.8,
+        "mesh.intervals": 25,
+        "mesh.collocation_points": 4,
+        "newton.parameter_tolerance": 1e-07,
+        "newton.state_tolerance": 1e-07,
+        "newton.special_point_tolerance": 1e-05,
+        "max_branch_switches": 0
+      }
+    },
+    {
+      "name": "cycles",
+      "kind": "periodic",
+      "start": {
+        "run": "steady",
+        "type": "hopf",
+        "index": 2
+      },
+      "parameter": "mu",
+      "autox": {
+        "step.initial": 0.01,
+        "step.min": 1e-05,
+        "step.max": 0.02,
+        "limits.steps": 60,
+        "output.every": 50,
+        "limits.parameter_min": -0.2,
+        "limits.parameter_max": 0.8,
+        "mesh.intervals": 25,
+        "mesh.collocation_points": 4,
+        "newton.parameter_tolerance": 1e-07,
+        "newton.state_tolerance": 1e-07,
+        "newton.special_point_tolerance": 1e-05,
+        "max_branch_switches": 0
+      }
+    }
+  ],
+  "differences": [],
+  "auto07p_skip": "a regression description of W958 (#1042): the vertical family's fold labels in AUTO-07p and XPPAUT are the fold test's noise (docs/xppaut-findings.md); the baseline pins that ours has none",
+  "xppaut_skip": "a regression description of W958 (#1042): the vertical family's fold labels in AUTO-07p and XPPAUT are the fold test's noise (docs/xppaut-findings.md); the baseline pins that ours has none"
+}
