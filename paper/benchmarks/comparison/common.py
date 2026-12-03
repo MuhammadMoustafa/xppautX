@@ -258,10 +258,10 @@ def slow_clock_seconds(cpus, run):
             sampler.join()
 
 
-def on_full_clock(a, folder, run, engine=None):
+def on_full_clock(a, folder, run, row=None):
     # W888 (#970), W890 (#972), W934 (#1016): run() times one row into folder; when the pinned CPUs or their package were thermally
-    # throttled meanwhile, their clock collapsed (slow_clock_seconds), or (with engine, a xppautX row) one of its runs stalled
-    # (stall_gap), its times are not a row of the machine: the folder is removed, the CPU left to cool (--ready: the package back at
+    # throttled meanwhile, their clock collapsed (slow_clock_seconds), or one of its runs stalled (stall_gap, judged as `row`: the
+    # row's engine and pinned_cpus; none, no stall check), its times are not a row of the machine: the folder is removed, the CPU left to cool (--ready: the package back at
     # COOL_PACKAGE_CELSIUS) and the row run again, alone, so its unit is not restarted. A plan, a listing and a check time nothing,
     # so they run it once. The reasons of every disturbed run go into the kept result as disturbed_runs.
     if not a.timed:
@@ -272,7 +272,7 @@ def on_full_clock(a, folder, run, engine=None):
         result, slow = slow_clock_seconds(a.cores, run)
         after = throttle_ms(a.cores)
         grown = max((after[k] - v for k, v in before.items() if k in after), default=0)
-        stalls = [gap for r in timed_runs(result) for gap in [stall_gap(dict(r, engine=engine, pinned_cpus=list(a.cores[:1])))] if gap is not None] if engine else []
+        stalls = [gap for r in timed_runs(result) for gap in [stall_gap(dict(r, **row))] if gap is not None] if row else []
         why = '; '.join(s for s in ('thermally throttled %.1f s' % (grown / 1000) if grown else '',
                                     'clock under %.1f GHz for %.1f s' % (SLOW_CLOCK_KHZ / 1e6, slow) if slow >= SLOW_CLOCK_SECONDS else '',
                                     'stalled: waited %.2f s off the CPU (bound %.2f s)' % (max(stalls), STALL_SECONDS) if stalls else '') if s)

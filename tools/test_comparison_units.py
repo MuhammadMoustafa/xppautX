@@ -1293,7 +1293,7 @@ class RowRetime(unittest.TestCase):
         for row in calls:
             folder = self.root / row
             gaps = [0.94, 0.01] if row == 'r1' else [0.01]  # r1 stalls once, then runs clean
-            kept[row] = common.on_full_clock(self.a, folder, self.row_run(folder, gaps, calls=calls[row]), engine='xppautx-fd-1-diagram')
+            kept[row] = common.on_full_clock(self.a, folder, self.row_run(folder, gaps, calls=calls[row]), row=dict(engine='xppautx-fd-1-diagram', pinned_cpus=[0]))
         self.assertEqual({row: len(v) for row, v in calls.items()}, {'r0': 1, 'r1': 2, 'r2': 1})  # the unit's other rows ran once
         self.assertEqual(kept['r1']['wall_seconds'], 2.01)  # the clean sample is kept
         self.assertEqual(len(kept['r1']['disturbed_runs']), 1)  # the reason of the stalled run is recorded in the row's result
@@ -1304,19 +1304,19 @@ class RowRetime(unittest.TestCase):
     def test_a_row_that_stalls_every_time_is_kept_with_every_reason(self):
         calls = []
         folder = self.root / 'row'
-        result = common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], calls=calls), engine='xppautx-fd-1-diagram')
+        result = common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], calls=calls), row=dict(engine='xppautx-fd-1-diagram', pinned_cpus=[0]))
         self.assertEqual(len(calls), common.SLOWED_RERUNS + 1)
         self.assertEqual(len(result['disturbed_runs']), common.SLOWED_RERUNS + 1)
 
     def test_only_a_xppautx_row_on_one_cpu_is_judged_for_a_stall(self):
         calls = []
         folder = self.root / 'row'
-        result = common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], engine='xppaut', calls=calls), engine='xppaut')
+        result = common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], engine='xppaut', calls=calls), row=dict(engine='xppaut', pinned_cpus=[0]))
         self.assertEqual(len(calls), 1)  # XPPAUT's wall time includes work its CPU time leaves out: not a stall
         self.assertNotIn('disturbed_runs', result)
         calls = []
         folder = self.root / 'row2'
-        common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], calls=calls))  # no engine given: no stall check
+        common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], calls=calls))  # no row given: no stall check
         self.assertEqual(len(calls), 1)
 
 

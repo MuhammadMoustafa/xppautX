@@ -1062,7 +1062,8 @@ def workload(a, name, d, targets, timed, records, mode='adaptive', branch_repeti
                     if a.reuse:
                         progress(a, '%s/%s: row %s runs fresh: %s' % (name, mode, label, source))
                     if program == 'xppautx':
-                        result = on_full_clock(a, folder, lambda: native(a, run_d, folder, threads, events, jac, True))  # W888, W890
+                        result = on_full_clock(a, folder, lambda: native(a, run_d, folder, threads, events, jac, True),
+                                               row=dict(engine=label, pinned_cpus=list(cpus)))  # W888, W890, W934
                         agreement = gate(name, run_d, result, repeat_references(run_d, refs)) if rep == 0 else dict(passed=bytes_sha(result['data']) == baselines[label])
                         digest = bytes_sha(result['data'])
                     else:

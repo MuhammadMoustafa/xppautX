@@ -1245,8 +1245,10 @@ def machine_facts(records, binaries):
     def flags(build):  # a build's record is its commit, then the command it was built with
         return build.split(' ', 1)[1]
 
-    def signature(r):  # the xppautX commit is its own table (binary_rows): every other field must be the same in every record
-        sources = {k: v for k, v in r['sources'].items() if k not in ('xppautX_commit', 'xppautX_make', 'xppautX_clean')}
+    # the xppautX commit is its own table (binary_rows): every other field must be the same in every record; W718's records name
+    # the checkout's HEAD (xppautX_head), later ones the binary's commit (W939)
+    def signature(r):
+        sources = {k: v for k, v in r['sources'].items() if k not in ('xppautX_commit', 'xppautX_head', 'xppautX_make', 'xppautX_clean')}
         builds = {k: v for k, v in r['builds'].items() if not k.startswith('xppautX-')}
         return json.dumps([[r[k] for k in ('cpu_model', 'cpus_online', 'smt', 'governor', 'turbo', 'memory', 'os', 'kernel', 'compilers',
                                            'python_modules')], sources, builds], sort_keys=True)
