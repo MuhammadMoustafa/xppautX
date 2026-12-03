@@ -258,27 +258,40 @@ def slow_clock_seconds(cpus, run):
             sampler.join()
 
 
-def on_full_clock(a, folder, run):
-    # W888 (#970), W890 (#972): run() times one row into folder; when the pinned CPUs or their package were thermally throttled
-    # meanwhile, or their clock collapsed (slow_clock_seconds), its times are of an 800 MHz clock: the folder is removed, the CPU
-    # left to cool (--ready: the package back at COOL_PACKAGE_CELSIUS) and the row run again. A plan, a listing and a check time
-    # nothing, so they run it once.
+def on_full_clock(a, folder, run, engine=None):
+    # W888 (#970), W890 (#972), W934 (#1016): run() times one row into folder; when the pinned CPUs or their package were thermally
+    # throttled meanwhile, their clock collapsed (slow_clock_seconds), or (with engine, a xppautX row) one of its runs stalled
+    # (stall_gap), its times are not a row of the machine: the folder is removed, the CPU left to cool (--ready: the package back at
+    # COOL_PACKAGE_CELSIUS) and the row run again, alone, so its unit is not restarted. A plan, a listing and a check time nothing,
+    # so they run it once. The reasons of every disturbed run go into the kept result as disturbed_runs.
     if not a.timed:
         return run()
+    disturbed = []
     for tries in range(SLOWED_RERUNS + 1):
         before = throttle_ms(a.cores)
         result, slow = slow_clock_seconds(a.cores, run)
         after = throttle_ms(a.cores)
         grown = max((after[k] - v for k, v in before.items() if k in after), default=0)
+        stalls = [gap for r in timed_runs(result) for gap in [stall_gap(dict(r, engine=engine, pinned_cpus=list(a.cores[:1])))] if gap is not None] if engine else []
         why = '; '.join(s for s in ('thermally throttled %.1f s' % (grown / 1000) if grown else '',
-                                    'clock under %.1f GHz for %.1f s' % (SLOW_CLOCK_KHZ / 1e6, slow) if slow >= SLOW_CLOCK_SECONDS else '') if s)
+                                    'clock under %.1f GHz for %.1f s' % (SLOW_CLOCK_KHZ / 1e6, slow) if slow >= SLOW_CLOCK_SECONDS else '',
+                                    'stalled: waited %.2f s off the CPU (bound %.2f s)' % (max(stalls), STALL_SECONDS) if stalls else '') if s)
+        if why:
+            disturbed.append(why)
         if not why or tries == SLOWED_RERUNS:
             if why:
                 progress(a, '%s: %s on its last run, kept' % (folder, why))
+            if disturbed and isinstance(result, dict):
+                result['disturbed_runs'] = disturbed
             return result
         progress(a, '%s: %s, timed again once the CPU has cooled (run %d of %d)' % (folder, why, tries + 2, SLOWED_RERUNS + 1))
         shutil.rmtree(folder)
         wait_until_ready()
+
+
+def timed_runs(result):
+    # The measured runs of a row's result: a continuation row's list of runs, else the row itself.
+    return result['runs'] if isinstance(result, dict) and 'runs' in result else [result]
 
 
 def machine_snapshot(cpus=()):
@@ -338,16 +351,23 @@ def competing_record(before, after, wall):
                 processes=[dict(pid=pid, name=name, cpu_seconds=s) for pid, (s, name) in largest if s > 0])
 
 
-def stalled_rows(rows):
-    # W845: the rows of a runs.json that stalled: xppautX on one CPU (pinned_cpus of length 1) with wall_seconds - cpu_seconds above
-    # STALL_SECONDS. A competing process of a few ms of CPU a time does not move W829's unit-wide fraction, yet delays one row. Only
-    # xppautX's rows are judged: its cpu_seconds is the whole program's, while XPPAUT's and AUTO-07p's wall time includes work their CPU
-    # time leaves out (X driving, a compile step: a gap of 4 s and 1.4 s in level rows); a row on several threads waits on its own
+def stall_gap(row):
+    # W845: the seconds a row waited off the CPU when it stalled, else None: xppautX on one CPU (pinned_cpus of length 1) with wall_seconds
+    # - cpu_seconds above STALL_SECONDS. A competing process of a few ms of CPU a time does not move W829's unit-wide fraction, yet delays
+    # one row. Only xppautX's rows are judged: its cpu_seconds is the whole program's, while XPPAUT's and AUTO-07p's wall time includes work
+    # their CPU time leaves out (X driving, a compile step: a gap of 4 s and 1.4 s in level rows); a row on several threads waits on its own
     # threads (an unequal split of the work), so it is not judged either.
-    return [dict(workload=r.get('workload'), engine=r['engine'], repetition=r.get('repetition'), gap_seconds=r['wall_seconds'] - r['cpu_seconds']) for r in rows
-            if str(r.get('engine')).startswith('xppautx') and len(r.get('pinned_cpus') or ()) == 1
-            and isinstance(r.get('wall_seconds'), (int, float)) and isinstance(r.get('cpu_seconds'), (int, float))
-            and r['wall_seconds'] - r['cpu_seconds'] > STALL_SECONDS]
+    if not (str(row.get('engine')).startswith('xppautx') and len(row.get('pinned_cpus') or ()) == 1
+            and isinstance(row.get('wall_seconds'), (int, float)) and isinstance(row.get('cpu_seconds'), (int, float))):
+        return None
+    gap = row['wall_seconds'] - row['cpu_seconds']
+    return gap if gap > STALL_SECONDS else None
+
+
+def stalled_rows(rows):
+    # W845: the rows of a runs.json that stalled (stall_gap).
+    return [dict(workload=r.get('workload'), engine=r['engine'], repetition=r.get('repetition'), gap_seconds=gap)
+            for r in rows for gap in [stall_gap(r)] if gap is not None]
 
 
 def before_series(a):

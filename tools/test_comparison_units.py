@@ -1257,5 +1257,68 @@ class SharedHelpers(unittest.TestCase):
         self.assertEqual(exportcompare.read_csv(csv_file), [['t', 'x'], ['0', '1.0']])
 
 
+class RowRetime(unittest.TestCase):
+    # W934 (#1016): a xppautX row that stalled (waited off its one CPU for more than STALL_SECONDS) is timed again alone, through the same
+    # on_full_clock path as a throttled row: the unit's other rows run once, and the kept result records why its runs were disturbed.
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.a = SimpleNamespace(timed=True, cores=[0, 1], out=self.root)
+        self.patches = [mock.patch.object(common, 'throttle_ms', return_value={}),
+                        mock.patch.object(common, 'slow_clock_seconds', side_effect=lambda cpus, run: (run(), 0.0)),
+                        mock.patch.object(common, 'wait_until_ready')]
+        for patch in self.patches:
+            patch.start()
+
+    def tearDown(self):
+        for patch in self.patches:
+            patch.stop()
+        self.tmp.cleanup()
+
+    def row_run(self, folder, gaps, engine='xppautx-fd-1-diagram', calls=None):
+        # A row's run: each call writes into folder and reports the wall and cpu seconds of gaps[k] (the last one repeats).
+        def run():
+            k = len(calls) if calls is not None else 0
+            if calls is not None:
+                calls.append(k)
+            folder.mkdir(parents=True)
+            gap = gaps[min(k, len(gaps) - 1)]
+            return dict(engine=engine, pinned_cpus=[0], wall_seconds=2.0 + gap, cpu_seconds=2.0)
+        return run
+
+    def test_a_stalled_row_is_timed_again_alone_and_the_unit_is_not_restarted(self):
+        calls = {'r0': [], 'r1': [], 'r2': []}
+        kept = {}
+        for row in calls:
+            folder = self.root / row
+            gaps = [0.94, 0.01] if row == 'r1' else [0.01]  # r1 stalls once, then runs clean
+            kept[row] = common.on_full_clock(self.a, folder, self.row_run(folder, gaps, calls=calls[row]), engine='xppautx-fd-1-diagram')
+        self.assertEqual({row: len(v) for row, v in calls.items()}, {'r0': 1, 'r1': 2, 'r2': 1})  # the unit's other rows ran once
+        self.assertEqual(kept['r1']['wall_seconds'], 2.01)  # the clean sample is kept
+        self.assertEqual(len(kept['r1']['disturbed_runs']), 1)  # the reason of the stalled run is recorded in the row's result
+        self.assertIn('stalled: waited 0.94 s off the CPU (bound 0.50 s)', kept['r1']['disturbed_runs'][0])
+        self.assertNotIn('disturbed_runs', kept['r0'])
+        self.assertNotIn('disturbed_runs', kept['r2'])
+
+    def test_a_row_that_stalls_every_time_is_kept_with_every_reason(self):
+        calls = []
+        folder = self.root / 'row'
+        result = common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], calls=calls), engine='xppautx-fd-1-diagram')
+        self.assertEqual(len(calls), common.SLOWED_RERUNS + 1)
+        self.assertEqual(len(result['disturbed_runs']), common.SLOWED_RERUNS + 1)
+
+    def test_only_a_xppautx_row_on_one_cpu_is_judged_for_a_stall(self):
+        calls = []
+        folder = self.root / 'row'
+        result = common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], engine='xppaut', calls=calls), engine='xppaut')
+        self.assertEqual(len(calls), 1)  # XPPAUT's wall time includes work its CPU time leaves out: not a stall
+        self.assertNotIn('disturbed_runs', result)
+        calls = []
+        folder = self.root / 'row2'
+        common.on_full_clock(self.a, folder, self.row_run(folder, [0.94], calls=calls))  # no engine given: no stall check
+        self.assertEqual(len(calls), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

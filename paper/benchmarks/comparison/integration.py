@@ -172,7 +172,7 @@ def launch(a, model, engine, folder, measured):
         argv = engine_argv(a, model, engine, folder / (model.stem + '.ode.set'))
         with short_home() as home:
             return command(argv, folder, measured=measured, cpus=a.cores[:1], env=environment(home))
-    result = on_full_clock(a, folder, run) if measured else run()  # W888, W890: a throttled or slowed row is timed again on a cooled CPU
+    result = on_full_clock(a, folder, run, engine=engine) if measured else run()  # W888, W890, W934: a throttled, slowed or stalled row is timed again on a cooled CPU
     output = folder / 'output.dat'
     if output.exists():
         rows = [[float(v) for v in line.split()] for line in output.read_text().splitlines() if line.strip()]
