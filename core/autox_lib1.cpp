@@ -453,7 +453,7 @@ constexpr double autox_flat_tangent = 1.5e-8;
    state as it was and no note, as though the step had no crossing. */
 template<class Evaluate, class Advance, class Snapshot, class TorusSingular>
 void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample, const char *kind,
-                          bool user_zero, bool ratio_test, bool parameter_test, bool torus_resonance, const double &parameter,
+                          bool user_zero, bool ratio_test, bool parameter_test, bool torus_resonance, const double &parameter, double parameter_start,
                           double &dstest, bool &stepped, const std::function<bool()> *accept,
                           Evaluate evaluate, Advance advance, Snapshot snapshot, TorusSingular torus_singular)
 {
@@ -494,6 +494,7 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
 
   const double q_start = q0;
   const double q_end = q1;
+  const double parameter_end = parameter; // the stored point's, before the search moves the state
   const double saved_dstest = dstest;
   const double s_start = discarded.value_or(0.);
   const double step_length = std::abs(saved_dstest - s_start);
@@ -605,6 +606,7 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
   }
   std::string refused;
   bool bisected = false;
+  bool sharp_fold = false;
   const auto lo = std::min(s_start, saved_dstest), hi = std::max(s_start, saved_dstest);
   // W580: not where a torus curve's equations are singular: the halving has no aim short of the zero
   // (location_step's), and a trial on it leaves the next step no tangent (henon_rot_th's converged run
@@ -668,13 +670,16 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
   // a zero new to AUTO-07p is accepted as a crossing of a smooth test, or of one whose zero is of odd order
   // (W580), or not at all (W545); a first secant step that lands within the tolerance of the end measures no
   // slope, so it shows no crossing
+  // W965 (#1049): the fold test, the tangent's parameter component, is bent sharply where the parameter turns hard, its
+  // slope across the last bracket far above the step's (ode_motoneuron6c's branch -4 at ampPar 0.18701194: 9.95): where
+  // the search ends with it small, a crossing; the jumps at a cycle branch's Hopf start end far above both ends' values.
   if (converged && (discarded || bisected) && !at_stored_point) {
     const double width = std::abs(s1 - s0);
     const double ratio = autox_crossing_slope_ratio(q_end - q_start, step_length, q1 - q0, width);
     if (iterations == 0) {
       converged = false;
       refused = "its test is within the tolerance of zero at the end of the step, with no search to show it crosses there";
-    } else if (!(ratio <= autox_crossing_slope_ratio_max)) {
+    } else if (!(ratio <= autox_crossing_slope_ratio_max) && !(sharp_fold = parameter_test && autox_zero_is_small(q1, q_start, q_end))) {
       converged = false;
       refused = xpp::format("its test is not a smooth crossing: across the last {:.3g} of the search its slope is {:.3g} times its slope across the step, more than {} either way",
                             width, ratio, autox_crossing_slope_ratio_max);
@@ -693,10 +698,24 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
   // secant search lands where the test is no smaller than at the ends of the step (motoneuron6c's branch -4: 6.4e-3
   // after the ends' 5.9e-3 and -100, and 7.4e-4 after -2.0e-4 and 7.4e-4, at cycles whose bordered shooting
   // matrix, by docs/studies/w963_bp_check.py, has no second null direction): no branch point.
-  if (converged && ratio_test && !at_stored_point && !(std::abs(q1) < std::min(std::abs(q_start), std::abs(q_end)))) {
+  if (converged && ratio_test && !at_stored_point && !autox_zero_is_small(q1, q_start, q_end)) {
     converged = false;
     refused = xpp::format("its test is a ratio of consecutive determinants, and at the point the search ends at it is {:.3g}, not smaller than at both ends of the step ({:.3g} and {:.3g}): a sign change through a pole of the ratio, not a zero",
                           q1, q_start, q_end);
+  }
+
+  // W965 (#1049): a fold is where the parameter turns: from the step's start to the zero it moves the way the tangent
+  // (along the direction of travel, the sign of ds) says at the start, and from the zero to its end the way it says
+  // there. A sign change of the test where the parameter keeps going one way is the tangent's orientation jumping, as
+  // at a cycle branch's Hopf start (ode_motoneuron6c's Hopf points at ampPar 0.2310 and 0.1943), or the turn
+  // located twice, not a fold.
+  if (converged && parameter_test && sharp_fold && !at_stored_point) {
+    const double travel = ds < 0 ? -1 : 1;
+    if (discarded || !((parameter - parameter_start) * q_start * travel > 0 && (parameter_end - parameter) * q_end * travel > 0)) {
+      converged = false;
+      refused = xpp::format("its test is the tangent's parameter component, and the parameter does not turn there: it is {:.10g} at the start of the step, {:.10g} at the point and {:.10g} at the end, against the tangent's {:.3g} and {:.3g}",
+                            parameter_start, parameter, parameter_end, q_start, q_end);
+    }
   }
 
   if (converged && accept && !(*accept)()) converged = false;
@@ -2309,7 +2328,7 @@ locate_special_algebraic(iap_type *iap, rap_type *rap, double *par, std::ptrdiff
   const auto np = static_cast<std::size_t>(iap->run->parameter_count);
   const auto na = static_cast<std::size_t>(*m1aaloc) * (n + 1);
   locate_special_point(*iap, *rap, q, located_kind(fncs), fncs == user_zero_test_algebraic, false, fncs == fold_test_algebraic,
-      fncs == resonance_test_algebraic && iap->itpst == xpp::AutoxPointKind::NeimarkSacker, par[icp[0]], dstest, stepped, accept,
+      fncs == resonance_test_algebraic && iap->itpst == xpp::AutoxPointKind::NeimarkSacker, par[icp[0]], rlold[0], dstest, stepped, accept,
       [&](bool &chng) {
         return (*fncs)(iap, rap, par, icp, &chng, problem_function, m1aaloc, aa, rlcur, rlold, rldot,
                        u, uold, udot, rhs, dfdu, dfdp, marks);
@@ -5966,7 +5985,7 @@ locate_special_boundary(iap_type *iap, rap_type *rap, double *par, std::ptrdiff_
   const auto nu = static_cast<std::size_t>(*ndxloc) * n * iap->ncol;
   const auto nc = static_cast<std::size_t>(iap->nbc + iap->nint + 1);
   locate_special_point(*iap, *rap, q, located_kind(fncs, *iap), fncs == user_zero_test_boundary, fncs == branch_point_test_boundary, fncs == fold_test_boundary,
-      fncs == secondary_bifurcation_test_boundary && iap->isw == 2 && iap->itpst == xpp::AutoxPointKind::NeimarkSacker, par[icp[0]], dstest, stepped, accept,
+      fncs == secondary_bifurcation_test_boundary && iap->isw == 2 && iap->itpst == xpp::AutoxPointKind::NeimarkSacker, par[icp[0]], rlold[0], dstest, stepped, accept,
       [&](bool &chng) {
         return (*fncs)(iap, rap, par, icp, &chng, problem_function, boundary_function, integral_function, p0, p1, ev, rlcur, rlold,
                        rldot, ndxloc, ups, uoldps, udotps, upoldp, fa, fc, dups, tm, dtm,

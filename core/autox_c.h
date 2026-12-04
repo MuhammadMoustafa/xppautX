@@ -201,6 +201,13 @@ inline double autox_zero_order(double q_a, double d_a, double q_b, double d_b) {
    whose bracket of opposite signs stands. */
 inline bool autox_zero_crosses(double order) { return order < 0 || (order > 0 && std::fmod(order, 2) == 1); }
 
+/* W964 (#1048), W965 (#1049): a zero of a test is a point where it is small: the value the search ends at is below both
+   ends' of the step. A sign change through a pole (the branch-point test's ratio of determinants) or a jump (the fold
+   test at the start of a cycle branch, where the tangent turns over) ends at a value larger than an end's. */
+inline bool autox_zero_is_small(double at_zero, double start, double end) {
+  return std::abs(at_zero) < std::min(std::abs(start), std::abs(end));
+}
+
 /* W545 (#610): a cycle's branch-point test is a ratio of consecutive
    determinants (AUTO-07p's DET0/DET), about 1 along the branch. Where the
    determinant has a simple zero in a step, a sample of the ratio larger than
