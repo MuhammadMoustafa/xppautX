@@ -1,0 +1,33 @@
+{
+  "model": "examples/ode/motoneuron6c.odex",
+  "reason": "W969 (#1053): ode_motoneuron6c_follow_all with the window of the comparison's T2 pilot (paper/benchmarks/comparison/continuation.py: ampPar from -0.5 to 0.62, steps 1200 for the equilibria and the cycles of every Hopf point), which carries the cycles of the fourth Hopf point (branch -5) down to ampPar 0.0224, where the cycles' multipliers reach 1e7 and more. Before W969 branch -5 held a cycle fold at ampPar 0.029139 where the fold test, the tangent's parameter component, jumped (-4.8e-3 and 5.9e-3 at the ends of the step, -6.5e-3 at the point the secant search ended by its tolerance, larger than at both ends) and the parameter kept falling (0.029720, 0.029139, 0.029117): docs/studies/w969_motoneuron_branch4.py's multiple shooting finds the multipliers' test psi of one sign at the cycles before and after it, so it was not a fold. The search's end must now be no larger than the larger of the ends' values (autox_zero_is_beyond). The branch then ends at point 74, ampPar 0.0223171, where the corrector no longer converges at the smallest step (the turn at ampPar 0.0223 whose cycles have multipliers of 1e8).",
+  "auto07p_skip": "W969 (#1053): AUTO-07p continues one branch per run; ode_motoneuron6c holds the branches it compares with. Following all of them from one start is xppautX's.",
+  "xppaut_skip": "W969 (#1053): XPPAUT continues one branch per run; ode_motoneuron6c holds the branches it compares with. Following all of them from one start is xppautX's.",
+  "parameters": {
+    "ampPar": 0.0,
+    "CaDen_Max": 0.000168
+  },
+  "runs": [
+    {
+      "name": "steady",
+      "kind": "equilibrium",
+      "start": {
+        "state": "current",
+        "settle": 1200
+      },
+      "parameter": "ampPar",
+      "autox": {
+        "output.every": 100000,
+        "mesh.intervals": 100,
+        "mesh.collocation_points": 4,
+        "step.min": 0.001,
+        "step.initial": 0.02,
+        "step.max": 0.1,
+        "limits.steps": 1200,
+        "limits.parameter_min": -0.5,
+        "limits.parameter_max": 0.62,
+        "follow_all_branches": true
+      }
+    }
+  ]
+}

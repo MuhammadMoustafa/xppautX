@@ -123,7 +123,10 @@ class Shooter:
 
     def variational(self, t, w):
         f, j = self.func(w[:self.n], 1)
-        return np.concatenate([f, j @ w[self.n:]])
+        out = np.concatenate([f, j @ w[self.n:]])
+        if not np.all(np.isfinite(out)):  # W969: an overflowed integration (a multiplier of 1e8 over a long segment) otherwise goes on with NaN, storing every step: 11 GB
+            raise SystemExit('the variational equations overflowed: use more segments')
+        return out
 
     def flow(self, x, time, events=None):
         return solve_ivp(self.rhs, (0, time), x, method='LSODA', rtol=RTOL, atol=ATOL, events=events)
@@ -179,7 +182,7 @@ class Shooter:
         1e-4 error of the start into a lost orbit): from the state x on or near it and a guess of the period, `segments` states x_k with
         phi_h(x_k) = x_k+1 (h = T / segments, x_segments = x_0) and the phase condition (x_0 - x) . f(x) = 0, Newton's method on all
         of them and T together with the variational equations of each segment. Returns (period, x_0, the monodromy matrix at x_0: the product of
-        the segments' matrices)"""
+        the segments' matrices))"""
         n, m = self.n, segments
         self.par[self.slot] = target
         f_ref = self.func(x, 0)[0]

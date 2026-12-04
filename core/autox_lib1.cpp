@@ -708,6 +708,16 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
                           q1, q_start, q_end);
   }
 
+  // W969 (#1053): the fold test is a continuous function of the parameter, so where its search ends it is no larger than the larger
+  // of the ends' values. It is larger where the test jumps and the search ends by its tolerance on the step instead of at a zero
+  // (ode_motoneuron6c's branch -5 at ampPar 0.029139: -4.8e-3 and 5.9e-3 at the ends, -6.5e-3 at the point, the parameter falling
+  // through all of it: the tangent's orientation turned over, the parameter did not).
+  if (converged && parameter_test && !at_stored_point && autox_zero_is_beyond(q1, q_start, q_end)) {
+    converged = false;
+    refused = xpp::format("its test is the tangent's parameter component, and at the point the search ends at it is {:.3g}, larger than at both ends of the step ({:.3g} and {:.3g}): a sign change through a jump of the tangent, not a zero",
+                          q1, q_start, q_end);
+  }
+
   // W965 (#1049): a fold is where the parameter turns: from the step's start to the zero it moves the way the tangent
   // (along the direction of travel, the sign of ds) says at the start, and from the zero to its end the way it says
   // there. A sign change of the test where the parameter keeps going one way is the tangent's orientation jumping, as

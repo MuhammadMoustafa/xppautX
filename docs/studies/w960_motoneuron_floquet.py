@@ -47,12 +47,23 @@ def multipliers(shooter, x0, monodromy):
     return values, int(np.argmax(np.abs(f @ vectors)))
 
 
+def cycle_at(shooter, odex, r, segments=floquet_check.SEGMENTS):
+    """(ampPar, period, x0, the multipliers but the trivial one, the trivial one) of the cycle the diagram row `r` stores (W969: a cycle with a
+    multiplier of 1e8 needs more `segments` than the default)"""
+    par = float(r['values'].split(';')[0])
+    x = np.array([float(r['u0.' + s.upper()]) for s in odex.states])
+    period, x0, monodromy = shooter.multiple_shooting(x, par, float(r['per']), segments)
+    values, trivial = multipliers(shooter, x0, monodromy)
+    return par, period, [m for k, m in enumerate(values) if k != trivial], values[trivial]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--diagram', required=True)
     p.add_argument('--ibr', type=int, required=True, help="the branch's number in the diagram (the cycle branches are negative)")
     p.add_argument('--every', type=int, default=5)
     p.add_argument('--rows', help="comma-separated rows of the branch, instead of --first, --last and --every")
+    p.add_argument('--segments', type=int, default=floquet_check.SEGMENTS, help="of multiple shooting")
     p.add_argument('--first', type=int, default=0, help="the first row of the branch")
     p.add_argument('--last', type=int, default=None, help="the last row of the branch (default: its end)")
     a = p.parse_args()
@@ -65,21 +76,17 @@ def main():
         shooter = floquet_check.Shooter(odex, parameters, dict(runs=[dict(parameter='ampPar')]), Path(tmp), 'ampPar', odex.states[0])
         for i in picks:
             r = rows[i]
-            par = float(r['values'].split(';')[0])
-            x = np.array([float(r['u0.' + s.upper()]) for s in odex.states])
             try:
-                period, x0, monodromy = shooter.multiple_shooting(x, par, float(r['per']))
+                par, period, others, trivial = cycle_at(shooter, odex, r, a.segments)
             except SystemExit as e:
-                print('row %3d ampPar %.10f: %s' % (i, par, e), flush=True)
+                print('row %3d ampPar %.10f: %s' % (i, float(r['values'].split(';')[0]), e), flush=True)
                 continue
-            values, trivial = multipliers(shooter, x0, monodromy)
-            others = [m for k, m in enumerate(values) if k != trivial]
             near = sorted((m for m in others if abs(m - 1) < NEAR_ONE), key=lambda m: abs(m - 1))[:3]
             biggest = max(others, key=abs)
             psi = np.prod([1 - m for m in others]).real  # the test function of a fold or a branch point: its sign changes where a real multiplier crosses +1
             print('row %3d lab %3s %-18s ampPar %.10f period %.5f (diagram %.5f) psi %+.4e  near +1: %s  largest %.5g%+.3gj  trivial %.8f' % (
                 i, r['lab'], r['itp'], par, period, float(r['per']), psi, ' '.join('%.7g%+.2gj' % (m.real, m.imag) if abs(m.imag) > 1e-9 else '%.7g' % m.real for m in near),
-                biggest.real, biggest.imag, values[trivial].real), flush=True)
+                biggest.real, biggest.imag, trivial.real), flush=True)
 
 
 if __name__ == '__main__':

@@ -210,6 +210,12 @@ inline bool autox_zero_is_small(double at_zero, double start, double end) {
   return std::abs(at_zero) < std::min(std::abs(start), std::abs(end));
 }
 
+/* W969 (#1053): a value at a zero larger than both ends' of the step: a test that is continuous has none, so the search ended
+   on a jump of it. */
+inline bool autox_zero_is_beyond(double at_zero, double start, double end) {
+  return std::abs(at_zero) > std::max(std::abs(start), std::abs(end));
+}
+
 /* W545 (#610): a cycle's branch-point test is a ratio of consecutive
    determinants (AUTO-07p's DET0/DET), about 1 along the branch. Where the
    determinant has a simple zero in a step, a sample of the ratio larger than
