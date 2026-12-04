@@ -195,7 +195,11 @@ inline double autox_zero_order(double q_a, double d_a, double q_b, double d_b) {
   const double order = xpp::math::log(std::abs(q_a) / std::abs(q_b)) / distances;
   return std::isfinite(order) && distances != 0 ? std::round(order) : 0;
 }
-inline bool autox_zero_crosses(double order) { return order > 0 && std::fmod(order, 2) == 1; }
+/* W964 (#1048): a negative order says the test is larger near the located zero than at the step's ends, so it is no
+   power law about it and no touching either (that is smaller near its zero): a test bent sharply at the zero, as the
+   tangent of a cycle branch is at a fold where it turns hard (ode_motoneuron6c's branch -4 at ampPar 0.19554697),
+   whose bracket of opposite signs stands. */
+inline bool autox_zero_crosses(double order) { return order < 0 || (order > 0 && std::fmod(order, 2) == 1); }
 
 /* W545 (#610): a cycle's branch-point test is a ratio of consecutive
    determinants (AUTO-07p's DET0/DET), about 1 along the branch. Where the

@@ -688,6 +688,17 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
     }
   }
 
+  // W964 (#1048): a zero of the cycles' branch-point test, DET0/DET, is a point where it is small. Where the
+  // denominator, the determinant of P1, passes through zero the ratio changes sign through a pole, and the
+  // secant search lands where the test is no smaller than at the ends of the step (motoneuron6c's branch -4: 6.4e-3
+  // after the ends' 5.9e-3 and -100, and 7.4e-4 after -2.0e-4 and 7.4e-4, at cycles whose bordered shooting
+  // matrix, by docs/studies/w963_bp_check.py, has no second null direction): no branch point.
+  if (converged && ratio_test && !at_stored_point && !(std::abs(q1) < std::min(std::abs(q_start), std::abs(q_end)))) {
+    converged = false;
+    refused = xpp::format("its test is a ratio of consecutive determinants, and at the point the search ends at it is {:.3g}, not smaller than at both ends of the step ({:.3g} and {:.3g}): a sign change through a pole of the ratio, not a zero",
+                          q1, q_start, q_end);
+  }
+
   if (converged && accept && !(*accept)()) converged = false;
 
   if (converged) {

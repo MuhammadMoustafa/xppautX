@@ -138,7 +138,7 @@ TEST_CASE("test_autox_location")
     CHECK(autox_zero_order(-0.221699, 0.0809, 0.00290395, 0.0191) == 3);
     CHECK(autox_zero_order(-3.73086e-7, 9.607e-4, 3.10664e-4, 9.0393e-3) == 3);
     CHECK(autox_zero_order(1, 1, -1e-10, 1e-5) == 2 && autox_zero_order(-1, 0.5, 1, 0.5) == 0 && autox_zero_order(0, 1, 1, 2) == 0);
-    CHECK(autox_zero_crosses(1) && autox_zero_crosses(3) && !autox_zero_crosses(2) && !autox_zero_crosses(0) && !autox_zero_crosses(-1));
+    CHECK(autox_zero_crosses(1) && autox_zero_crosses(3) && !autox_zero_crosses(2) && !autox_zero_crosses(0) && autox_zero_crosses(-1));
     // a cycle's branch-point ratio is in scale while it is below what the step holds tolerances
     CHECK(autox_ratio_in_scale(-1.4, 0.25, 0.05, 1e-4));
     CHECK(!autox_ratio_in_scale(2.4e13, -5.9e14, 0.05, 1e-4) && !autox_ratio_in_scale(-2.7e7, 1.0e8, 0.01, 1e-4));
