@@ -160,6 +160,14 @@ double difference_step(double eps, double x)
   return eps * std::max(eps, std::fabs(x));
 }
 
+namespace {
+/* the step of component x: the forward one's rule, or the central one's, which ignores eps */
+double step_of(const JacobianForm &form, double eps, double x)
+{
+  return form.central ? CENTRAL_DIFFERENCE_STEP * std::max(1.0, std::fabs(x)) : difference_step(eps, x);
+}
+} // namespace
+
 JacobianForm model_jacobian_form(const RunParts &s, int n)
 {
   if (!s.numerics->cv_bandflag) return {};
@@ -175,12 +183,13 @@ void jacobian(const JacobianEvaluate &evaluate, const double *x, const double *f
 {
   const bool banded = form.layout == JacobianLayout::Banded;
   const int mt = form.lower + form.upper + 1;
-  std::vector<double> f1(n);
+  std::vector<double> f1(n), fm(form.central ? n : 0);
   if (banded) std::fill_n(out, static_cast<size_t>(n) * mt, 0.0);
   for (int i = 0; i < n; i++) {
-    const double r = difference_step(eps, x[i]);
+    const double r = step_of(form, eps, x[i]);
     evaluate(i, x[i] + r, f1.data());
-    auto entry = [&](int j) { return (f1[j] - f0[j]) / r; };
+    if (form.central) evaluate(i, x[i] - r, fm.data());
+    auto entry = [&](int j) { return form.central ? (f1[j] - fm[j]) / (2 * r) : (f1[j] - f0[j]) / r; };
     switch (form.layout) {
     case JacobianLayout::RowMajor:
       for (int j = 0; j < n; j++) out[static_cast<size_t>(j) * n + i] = entry(j);
@@ -244,19 +253,24 @@ void model_jacobian(const RunParts &s, JacobianScratch &scratch, const double *c
      group, so the group's evaluation gives it f at x with i alone
      perturbed. */
   const DifferenceGroups &g = *grouped;
-  std::vector<double> fx(n), f1(n), entry(n);
+  std::vector<double> fx(n), f1(n), fm(form.central ? n : 0), entry(n);
   rhs(fx.data());
   const bool banded = form.layout == JacobianLayout::Banded;
   const int mt = form.lower + form.upper + 1;
   if (banded) std::fill_n(out, static_cast<size_t>(n) * mt, 0.0);
   for (const std::vector<int> &group : g.groups) {
-    for (const int i : group) xp[i] = x[i] + difference_step(eps, x[i]);
+    for (const int i : group) xp[i] = x[i] + step_of(form, eps, x[i]);
     rhs(f1.data());
+    if (form.central) {
+      for (const int i : group) xp[i] = x[i] - step_of(form, eps, x[i]);
+      rhs(fm.data());
+    }
     for (const int i : group) xp[i] = x[i];
     for (const int i : group) {
-      const double r = difference_step(eps, x[i]);
-      for (int j = 0; j < n; j++) entry[j] = (fx[j] - f0[j]) / r;
-      for (const int j : g.rows[static_cast<size_t>(i)]) entry[j] = (f1[j] - f0[j]) / r;
+      const double r = step_of(form, eps, x[i]);
+      /* an equation that does not read i: its difference is (fx-f0)/r forward, nothing central */
+      for (int j = 0; j < n; j++) entry[j] = form.central ? 0.0 : (fx[j] - f0[j]) / r;
+      for (const int j : g.rows[static_cast<size_t>(i)]) entry[j] = form.central ? (f1[j] - fm[j]) / (2 * r) : (f1[j] - f0[j]) / r;
       switch (form.layout) {
       case JacobianLayout::RowMajor:
         for (int j = 0; j < n; j++) out[static_cast<size_t>(j) * n + i] = entry[j];

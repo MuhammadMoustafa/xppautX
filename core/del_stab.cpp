@@ -68,11 +68,11 @@ xpp::Result<> do_delay_sing(xpp::AnalysisParts &s, double *x, double eps, double
  std::vector<double> coef(static_cast<size_t>(n)*n*(s.delay->ndelay+1));
 
  /* now we must compute a bunch of jacobians  */
- /* first the normal one   */
+ /* first the normal one; the characteristic matrices are read like an equilibrium's eigenvalues: by central differences (W967) */
  s.delay->stab_flag=-1;
  s.delay->which=-1;
  colmax=0.0;
- xpp::jacobian(s,0.0,x,y.data(),n,eps,{xpp::JacobianLayout::RowMajor},coef.data());
+ xpp::jacobian(s,0.0,x,y.data(),n,eps,{xpp::JacobianLayout::RowMajor,0,0,false,true},coef.data());
  for(i=0;i<n;i++)
    {
      colsum=0.0;
@@ -90,7 +90,7 @@ xpp::Result<> do_delay_sing(xpp::AnalysisParts &s, double *x, double eps, double
      s.integrator->rhs(0.0,x,f,n);
      s.delay->variable_shift[1][i]=x[i];
    };
-   xpp::jacobian(perturb_delay,x,y.data(),n,eps,{xpp::JacobianLayout::RowMajor},coef.data()+n*n*(k+1));
+   xpp::jacobian(perturb_delay,x,y.data(),n,eps,{xpp::JacobianLayout::RowMajor,0,0,false,true},coef.data()+n*n*(k+1));
    colmax=0.0;
    for(i=0;i<n;i++){
      colsum=0.0;

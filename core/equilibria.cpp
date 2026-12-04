@@ -81,7 +81,7 @@ xpp::Result<SingStatus> find_equilibrium(EquilibriumModel &model, Equilibrium &q
  {
   std::copy(q.old_x.begin(),q.old_x.end(),x);
   if(!ghost)return SingStatus::no_root;
-  numerical_jacobian(model,x,q.oldwork,eps,q.work,n); /* oldwork is free until the copy below: numerical_jacobian's scratch */
+  numerical_jacobian(model,x,q.oldwork,eps,q.work,n,true); /* oldwork is free until the copy below: numerical_jacobian's scratch */
  }
  std::copy(q.work,q.work+n*n,q.oldwork);
 /* Transpose for Eigen        */
@@ -575,13 +575,13 @@ xpp::Result<> get_evec(xpp::AnalysisParts &s, double *a, double *anew, double *b
   }
 
 /* getjac: XPPAUT 8.0 gear.c:996: Jacobian by differencing */
-void numerical_jacobian(EquilibriumModel &model, double *x, double *y, double eps, double *dermat, int n)
+void numerical_jacobian(EquilibriumModel &model, double *x, double *y, double eps, double *dermat, int n, bool central)
 {
   const bool discrete=model.discrete();
   model.rhs(x,y);
   if(discrete)
     for(int i=0;i<n;i++)y[i]=y[i]-x[i];
-  model.jacobian(x,y,eps,{xpp::JacobianLayout::RowMajor,0,0,discrete},dermat);
+  model.jacobian(x,y,eps,{xpp::JacobianLayout::RowMajor,0,0,discrete,central},dermat);
 }
 
 int worst_residual(const double *f, int n)
@@ -640,7 +640,7 @@ void newton(EquilibriumModel &model, double *x, double err, double eps, double b
   run.change=r;
   if(r<err)
   {
-     numerical_jacobian(model,x,y,eps,dermat,n);
+     numerical_jacobian(model,x,y,eps,dermat,n,true); /* the eigenvalues' Jacobian, accurate to the solve (W967) */
      if(model.discrete())
      for(i=0;i<n;i++)dermat[i*(n+1)]+=1.0;
      run.iterations=iter+1;

@@ -85,7 +85,7 @@ void record_equilibrium(AnalysisParts &s, int cp, int cm, int rp, int rm, int im
 
 Result<> do_sing_info(AnalysisParts &s, double *x, double eps, double err, double big, int maxit, int n, double *er, double *em, int *ierr);
 void pr_evec(AnalysisParts &s, double *x, double *ev, int n, int pr, double eval,int type);
-void numerical_jacobian(EquilibriumModel &model, double *x, double *y, double eps, double *dermat, int n);
+void numerical_jacobian(EquilibriumModel &model, double *x, double *y, double eps, double *dermat, int n, bool central=false);
 /* the variable whose equation f (n values) is furthest from zero: the equation an error about it names */
 int worst_residual(const double *f, int n);
 /* (a failed exact Jacobian is its error, the point back where it was) */

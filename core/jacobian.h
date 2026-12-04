@@ -50,7 +50,13 @@ struct JacobianForm {
   JacobianLayout layout = JacobianLayout::RowMajor;
   int lower = 0, upper = 0;      /* Banded only */
   bool discrete_map = false;     /* the Jacobian of f(x)-x, for a map's fixed point */
+  bool central = false;          /* by central differences at CENTRAL_DIFFERENCE_STEP (eps unused), an error of h^2 not h; the exact Jacobian ignores it */
 };
+
+/* The central difference's step, cbrt of the double epsilon (the rule that balances its h^2 truncation against its
+   epsilon/h rounding), times max(1, |x|): the Jacobian an equilibrium's eigenvalues are read from (W967, #1051), accurate to
+   about 1e-10 where the forward step of the Newton iteration (equilibria.jacobian_step, .001) is only to that step. */
+inline constexpr double CENTRAL_DIFFERENCE_STEP = 6.0554544523933395e-6;
 
 /* The form the implicit solvers (Backward Euler, Rosenbrock) store the
    model's Jacobian in: banded when the numerics ask for a band, with the
