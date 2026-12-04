@@ -1,0 +1,32 @@
+{
+  "model": "tools/models/hodgkin_huxley.odex",
+  "reason": "W970 (#1054): a copy of hodgkin_huxley_follow_all with step.max 1 and limits.steps 3000, the same published Hodgkin-Huxley equations (Hodgkin and Huxley 1952; Rinzel and Miller 1980's values), the same run. Its cycles from the first Hopf point fall to amplitude 6e-6 over the last 3 points before the step turns round at the second Hopf point, I = 154.526 (the amplitude path's hopf_end text); the larger step of hodgkin_huxley_follow_all turns round at amplitude 0.047 (the passed text), which is what hodgkin_huxley_hopf_pair checks.",
+  "auto07p_skip": "W605 (#672): AUTO-07p continues one branch per run, and its cycles do not end at the second Hopf point (docs/auto-references.md W604); following all of them from one start is xppautX's.",
+  "xppaut_skip": "W605 (#672): XPPAUT continues one branch per run, and its cycles do not end at the second Hopf point (docs/auto-references.md W604); following all of them from one start is xppautX's.",
+  "parameters": {
+    "I": 0
+  },
+  "runs": [
+    {
+      "name": "all",
+      "kind": "equilibrium",
+      "start": {
+        "state": "current",
+        "settle": 30
+      },
+      "parameter": "I",
+      "autox": {
+        "step.initial": 1,
+        "step.min": 1e-07,
+        "step.max": 1,
+        "limits.steps": 3000,
+        "output.every": 100,
+        "limits.parameter_min": -10,
+        "limits.parameter_max": 200,
+        "mesh.intervals": 30,
+        "max_branch_switches": 0,
+        "follow_all_branches": true
+      }
+    }
+  ]
+}

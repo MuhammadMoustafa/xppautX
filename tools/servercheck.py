@@ -478,7 +478,10 @@ def check_autox_global_ends():
         # W604 (#671): the cycles of Hodgkin-Huxley's first Hopf point end at its second, and the isola of enz closes on itself
         # (W967, #1051: with the equilibrium's eigenvalues accurate, the step that turns round at the Hopf point is confirmed there)
         ('hodgkin_huxley_hopf_pair', 'hopf_end', 'HBE', ['parameter I = 154.5', "the cycles' amplitude shrank over the steps and the step to amplitude ", " turned round in the parameter at the Hopf parameter 154.52", "the equilibrium has the imaginary pair ",
-                                                          '"V" = 21.94', ': a Hopf point, point type hopf_end (HBE)'])]
+                                                          '"V" = 21.94', ': a Hopf point, point type hopf_end (HBE)']),
+        # W970 (#1054): the same run with step.max 1, whose cycles fall to amplitude 0.001 over the last 3 points before the step turns round (the amplitude path's text)
+        ('hodgkin_huxley_hopf_amplitude', 'hopf_end', 'HBE', ['parameter I = 154.5', "the cycles' amplitude fell to ", " of their variables' size (at most 0.001) over the last 3 points", " at the Hopf parameter 154.52", "the equilibrium has the imaginary pair ",
+                                                               '"V" = 21.94', ': a Hopf point, point type hopf_end (HBE)'])]
     for name, key, mark, words in cases:
         d = autoxcompare.read_description(autoxcompare.BASE / (name + '.json'))
         s = Server(args.server, autoxcompare.ROOT / d['model'])
