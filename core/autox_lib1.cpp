@@ -6549,8 +6549,12 @@ store_diagram_boundary(iap_type *iap, rap_type *rap, double *par, std::ptrdiff_t
     xpp::AutoxStop &stop = iap->run->stop;
     const double amplitude = xpp::autox_orbit_amplitude({u_high.data(), node}, {u_low.data(), node}, {u_bar.data(), node});
     const bool shrunk = xpp::autox_amplitude_watch_add(stop.amplitude_watch, amplitude, par[icp[0]], ntot == 1);
+    /* a branch point of cycles the step located is no reason to wait: the cycles degenerate at a Hopf point (their
+       monodromy matrix has a double multiplier 1 there), so a BPC at the turning step is that point's own (W959, #1043);
+       the equilibrium's eigenvalues below still decide */
     if (shrunk && iap->istop == 0 && !autox_cancelled(*iap->run) &&
-        (context.itp.kind == xpp::AutoxPointKind::Regular || context.itp.kind == xpp::AutoxPointKind::Output)) {
+        (context.itp.kind == xpp::AutoxPointKind::Regular || context.itp.kind == xpp::AutoxPointKind::Output ||
+         context.itp.kind == xpp::AutoxPointKind::CycleBranch)) {
       if (auto end = xpp::autox_hopf_end(*iap, par, icp, {u_bar.data(), node}, stop.amplitude_watch)) {
         stop.hopf_end = std::move(*end);
         xpp::autox_hopf_end_apply(*iap, stop.hopf_end, par, icp, *ndxloc, ups);

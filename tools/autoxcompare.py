@@ -112,7 +112,7 @@ def read_description(path):
         raise ValueError('runs must be a nonempty list')
     names = set()
     for r in d['runs']:
-        members(r, ('name', 'kind', 'start', 'parameter', 'parameters', 'autox', 'switch', 'skip', 'xppaut_skip', 'expected_error', 'connection', 'marks'),
+        members(r, ('name', 'kind', 'start', 'parameter', 'parameters', 'autox', 'switch', 'skip', 'xppaut_skip', 'expected_error', 'connection', 'marks', 'ends_unconverged'),
                 ('name', 'kind', 'start', 'autox'))
         if not isinstance(r['name'], str) or not r['name'] or r['name'] in names or r['kind'] not in KINDS:
             raise ValueError('invalid run name or kind: ' + str(r))
@@ -193,6 +193,8 @@ def read_description(path):
                 raise ValueError('run %s needs its reason' % field)
         if 'switch' in r and not isinstance(r['switch'], bool):
             raise ValueError('switch must be boolean')
+        if 'ends_unconverged' in r and not isinstance(r['ends_unconverged'], bool):
+            raise ValueError('ends_unconverged must be boolean')
     if all('skip' in r for r in d['runs']):
         raise ValueError('no runnable continuations; use a model skip with its reason')
     traced = set()

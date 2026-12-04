@@ -11,6 +11,7 @@ the bugs found in XPPAUT itself are in [docs/xppaut-findings.md](docs/xppaut-fin
 
 ### Fixed
 
+- A branch of cycles that reaches its Hopf point ends there even when the step that turns round at it also located a branch point of cycles (W959 autoX ends a cycle branch at its Hopf end instead of turning back, [#1043](https://github.com/MuhammadMoustafa/xppautX/issues/1043)): the cycles degenerate at a Hopf point, so that point is the Hopf point's own, no longer labelled BP; motoneuron6c's cycles of the Hopf point at ampPar 0.194274 used to go back along the same curve for 145 more points (XPPAUT stops at MX there), and now end at `hopf_end` after 150.
 - No fold of cycles or of equilibria is labelled on a branch whose parameter does not move (a vertical family, hill_cycles' cycles at its second Hopf point: 23 and 22 labels that were the fold test's noise); the step says why no fold was accepted (W958, [#1042](https://github.com/MuhammadMoustafa/xppautX/issues/1042))
 - Several xppautX processes started together on one model folder no longer fail: the second one to make the folder's `.xppautx` (W951, [#1034](https://github.com/MuhammadMoustafa/xppautX/issues/1034)) used to fail its first command with "File exists" on `.gitignore`.
 - Two xppautX processes on one model folder no longer empty each other's `xppautx.log` (with `log_to_file` on): a fresh log at each start when no other xppautX holds it, appended to otherwise (W952, [#1035](https://github.com/MuhammadMoustafa/xppautX/issues/1035))
