@@ -10,7 +10,7 @@ from unittest import mock
 import numpy as np
 
 import autoxcompare
-from autoxcompare import BASE, Diagram, Matcher, check_size, compare_curve, compare_references, compare_run, difference, fit_segments, labelled, numbered_points, point_count, read_description, read_reference, reference_spectrum, restore_start, table_row
+from autoxcompare import BASE, Diagram, Matcher, check_size, compare_curve, compare_references, compare_run, difference, fit_segments, labelled, numbered_points, point_count, read_description, read_reference, reference_spectrum, restore_start, stop_at_row_end, table_row
 
 
 class AutoxCompare(unittest.TestCase):
@@ -370,6 +370,17 @@ class Curves(unittest.TestCase):
         self.assertEqual(compare_curve(self.rows(ours), self.WIDE, ref, 'line')[0], [])
         ref[10] = (0.31, 1., 0.5)
         self.assertTrue(compare_curve(self.rows(ours), self.WIDE, ref, 'line')[0])
+
+    def test_a_zigzag_reference_is_cut_on_the_pass_our_end_is_on(self):
+        """W961: a reference that comes back over its own samples with a period that crosses our end's period on both passes is
+        cut where our curve, followed along it in order, reaches its end (the first pass), not on the last crossing (the return)."""
+        out = [(t, 0.0, 0.0, 1.0 + 0.1 * t) for t in range(11)]  # t = 0..10, the period 1.0 to 2.0
+        back = [(9.0 - k, 0.0, 0.0, 0.6 + 0.1 * k) for k in range(10)]  # the same samples again, the period 0.6 to 1.5
+        ref = {'name': 'zigzag', 'points': [], 'curve': [list(s[:3]) for s in out + back], 'curve_period': [s[3] for s in out + back]}
+        ours = [dict(continued_parameter=str(t / 2.0), continued_parameter2='0', norm='0', per=str(1.0 + 0.05 * t), itp='regular') for t in range(10)]
+        cut = stop_at_row_end(ours, ref)
+        self.assertAlmostEqual(cut['curve'][-1][0], 4.5, places=6)
+        self.assertAlmostEqual(cut['curve_period'][-1], 1.45, places=6)
 
     def test_closed_curve_matches_both_arcs_with_different_steps(self):
         import math

@@ -1138,11 +1138,12 @@ def stop_at_global_end(rows, r):
     stops there; the reference has no such end and runs on to its step limit through ever slower cycles, whose
     special points are the mesh's (docs/auto-references.md). Its points and curve after our end are left out.
     With the period in the curve (an .auto07p reference, W539) our end is where the reference's period, along its
-    samples, reaches our last point's period: the last segment whose period passes it is cut there, by linear
+    samples, reaches our last point's period: the segment whose period passes it is cut there, by linear
     interpolation, so a reference sample that lies past our end (ode_mu26_blocked: our snic lies between two of
-    its samples) is not kept. The last segment, not the first, because a cycle's period is not monotone early on
-    (pp2's coarse cycles fall back from 94 to 72 before their end). Without a period (an .xppaut reference) the
-    cut is the sample nearest our last point in (parameter, norm)."""
+    its samples) is not kept. Where several segments pass it (a cycle's period is not monotone early on: pp2's coarse
+    cycles fall back from 94 to 72 before their end; a curve that comes back over itself crosses it on each pass),
+    the one nearest the sample our curve follows along the reference in order (W961) is cut. Without a period (an
+    .xppaut reference) the cut is the sample our curve follows to in order (followed_sample)."""
     if code_of(rows[-1]['itp']) not in GLOBAL_ENDS:
         return r
     return stop_at_row_end(rows, r)
@@ -1159,8 +1160,11 @@ def stop_at_row_end(rows, r, beyond=0):
         period = np.array(r['curve_period'], dtype=float)
         last = float(rows[-1]['per'])
         crossing = [i for i in range(len(period) - 1) if period[i] <= last < period[i + 1]]
+        # W961: a curve that comes back over its own samples crosses our end's period on each pass; the crossing is the one
+        # on the pass our curve follows in order (followed_sample), not the last of them
+        matched = followed_sample(r['curve'], curve_samples(rows, any('continued_parameter2' in row for row in rows)))
         # no crossing: our period is past the reference's last sample, or before its first
-        cut = crossing[-1] if crossing else (len(period) - 1 if period[-1] <= last else 0)
+        cut = min(crossing, key=lambda i: abs(i - matched)) if crossing else (len(period) - 1 if period[-1] <= last else 0)
         curve, periods = r['curve'][:cut + 1], r['curve_period'][:cut + 1]
         if crossing and period[cut] < last:
             fraction = (last - period[cut]) / (period[cut + 1] - period[cut])
