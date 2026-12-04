@@ -112,7 +112,7 @@ def read_description(path):
         raise ValueError('runs must be a nonempty list')
     names = set()
     for r in d['runs']:
-        members(r, ('name', 'kind', 'start', 'parameter', 'parameters', 'autox', 'switch', 'skip', 'xppaut_skip', 'expected_error', 'connection', 'marks'),
+        members(r, ('name', 'kind', 'start', 'parameter', 'parameters', 'autox', 'switch', 'skip', 'xppaut_skip', 'expected_error', 'connection', 'marks', 'ends_unconverged'),
                 ('name', 'kind', 'start', 'autox'))
         if not isinstance(r['name'], str) or not r['name'] or r['name'] in names or r['kind'] not in KINDS:
             raise ValueError('invalid run name or kind: ' + str(r))
@@ -193,6 +193,8 @@ def read_description(path):
                 raise ValueError('run %s needs its reason' % field)
         if 'switch' in r and not isinstance(r['switch'], bool):
             raise ValueError('switch must be boolean')
+        if 'ends_unconverged' in r and not isinstance(r['ends_unconverged'], bool):
+            raise ValueError('ends_unconverged must be boolean')
     if all('skip' in r for r in d['runs']):
         raise ValueError('no runnable continuations; use a model skip with its reason')
     traced = set()
@@ -327,7 +329,7 @@ def execute_run(s, r, diagram, ranges, diagram_data=True):
         # its change-only event then needs an explicit current-value request.
         current = completed(s, dict(cmd='events.subscribe', events=['autox.info', 'autox.options'], diagram=diagram_data))
         stops = [e['stop'] for e in current if e.get('ev') == 'autox.info' and e.get('stop')]
-    if 'expected_error' not in r and (not stops or stops[-1]['why'].startswith('noconv')):
+    if 'expected_error' not in r and (not stops or (stops[-1]['why'].startswith('noconv') and not r.get('ends_unconverged'))):
         raise RuntimeError('autoX failed to converge: ' + str(stops[-1:] or events[-3:]))
     if diagram_data:
         stored = len(diagram.points) - lo

@@ -99,8 +99,13 @@ MOTONEURON_CYCLES = (
     "xppautX's branch from the second Hopf point (branch -4 of the pilot): the fold test psi, the product of (1 - mu) over the multipliers but the trivial one, changes sign "
     "between stored points 117 and 118 (ampPar 0.18702, period 31.5), 133 and 134 (0.195547), 145 and 146 (0.194268) and at the first two folds, and at no other: it is positive at every cycle "
     "from ampPar 0.1915 to 0.1950, where XPPAUT labels two BPs (0.192083, 0.1933815), the multipliers nearest +1 being 0.975, 0.975 and 0.93")
-XPPAUT_MOTONEURON_BP = "XPPAUT's BP is not a crossing: " + MOTONEURON_CYCLES
+XPPAUT_MOTONEURON_BP = "XPPAUT's BP is not a crossing (docs/xppaut-findings.md finding 113): " + MOTONEURON_CYCLES
 XPPAUT_MOTONEURON_LP_TWICE = ("XPPAUT labels the fold at ampPar 0.1942678 twice (points 143 and 149, periods 24.412246 and 24.411941) where one crossing of psi is: " + MOTONEURON_CYCLES)
+XPPAUT_MOTONEURON_FOLD_PERIOD = (
+    "the fold at ampPar 0.18701 is found by both (XPPAUT 0.1870109, period 31.5025; ours 0.1870119, period 31.4225, stored point 119) and a fold's period is ill-conditioned: "
+    "the parameter is stationary there, so a parameter difference of 1e-6 (the curves' own offset, far inside the gate's 2.4e-4) moves the period by sqrt(1e-6 / c), 0.2 with the curvature "
+    "c = 2e-5 of ampPar against the period that xppautX's stored points 118 to 120 give (their quadratic's minimum, 0.1870118 at period 31.45, lies between the two labels'). The independent check "
+    "brackets it too: " + MOTONEURON_CYCLES.split(": ")[0] + ", psi changes sign between stored points 118 and 119 (periods 31.67 and 31.42)")
 XPPAUT_MOTONEURON_LP_MISSED = ("XPPAUT labels no fold at ampPar 0.195547 (period 27.68), on its own curve, where psi changes sign and the parameter turns: " + MOTONEURON_CYCLES)
 MOTONEURON = ('P2', 'E2', 'T2')  # their 'periodic' run's W458 entry for XPPAUT is replaced by PERIODIC_BP
 UNION_TRACES = {
@@ -111,7 +116,8 @@ UNION_TRACES = {
     **{name: [dict(reference='.xppaut', run='periodic', side='reference', type='BP', index=1, cause=PERIODIC_BP)]
        + ([dict(reference='.xppaut', run='branch_3', side='reference', type='BP', index=i, cause=XPPAUT_MOTONEURON_BP) for i in (1, 2)]
           + [dict(reference='.xppaut', run='branch_3', side='reference', type='LP', index=5, cause=XPPAUT_MOTONEURON_LP_TWICE),
-             dict(reference='.xppaut', run='branch_3', side='ours', type='LP', index=3, cause=XPPAUT_MOTONEURON_LP_MISSED)] if name != 'E2' else [])
+             dict(reference='.xppaut', run='branch_3', side='ours', type='LP', index=4, cause=XPPAUT_MOTONEURON_LP_MISSED)]
+          + [dict(reference='.xppaut', run='branch_3', side='reference', type='LP', index=3, quantity=q, cause=XPPAUT_MOTONEURON_FOLD_PERIOD) for q in ('period', 'spectrum')] if name != 'E2' else [])
        for name in MOTONEURON},
     'ode_ma23': [dict(reference='.xppaut', run='cycles', side='reference', type='EP', index=303, quantity=q, cause=SNIC_END) for q in ('curve par', 'curve norm')],
     'lrz_cycles': [dict(reference='.xppaut', run=run, side='ours', type='EP', index=74, quantity='curve norm', cause=LRZ_END) for run in ('cycles_hb1', 'branch_3')]
