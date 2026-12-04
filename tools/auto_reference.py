@@ -965,7 +965,9 @@ def execute_xppaut(d, odex, eqs, start, binary, keep, name, measurements=None, p
                 # Equilibrium EP restarts do not print their seed again;
                 # auto_run extends it directly (auto_nox.c:2006-2008).
                 repeats_equilibrium = r['kind'] == 'equilibrium' and start_run.get('type') == 'EP'
-                ends = sum(m.group(3) in ('EP', 'MX') for m in (rows if curve or repeats_equilibrium else rows[1:]))
+                # the first row of a run that starts at the diagram's point 1 is the start (an EP); a run from a point prints no point 1, and with
+                # nothing before its end (no BP at its third point) its first row is its end
+                ends = sum(m.group(3) in ('EP', 'MX') for m in (rows if curve or repeats_equilibrium else [m for m in rows if int(m.group(2)) != 1]))
                 # Cycles first generate five starting-data steps, then do_auto restarts automatically.
                 return rows if ends >= (2 if preparing else 1) and not (work / 'fort.9').exists() else None
             try:

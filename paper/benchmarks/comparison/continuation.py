@@ -87,8 +87,19 @@ BRANCH_9_CAUSE = (
     "(its BR 11 from its BP at 0.19208) is another branch: 105 points to MX at 0.2313 with no BP, where ours closes after 39 points at 0.19263 "
     "with BPs. A start XPPAUT has no point for is refused by the driver (tools/auto_reference.py); the grab key it used before walked on to the next "
     "run's BP (0.5728, which gave a run of 3 points to MX) and left XPPAUT waiting for the run's end for 600 s.")
+HILL_FOLDS = (
+    "W955 (#1038): branch_3 is a vertical family of cycles (the second Hopf point of hill_cycles: mu stays 0.3 to 4e-8, a cycle of every amplitude, the "
+    "multipliers 1, 1 and exp(0.3 T) = 43.376 twice at every amplitude: docs/studies/w955_hill_degenerate_family.py), which has no fold. XPPAUT labels the "
+    "noise around zero of the parameter component of its tangent, as docs/xppaut-findings.md finding 112 explains; xppautX labels none (W958).")
+HILL_FOLDS_AUTO07P = HILL_FOLDS.replace("XPPAUT labels the noise around zero of the parameter component of its tangent, as docs/xppaut-findings.md finding 112 explains",
+    "AUTO-07p labels the noise around zero of the same test, the fold flag FLDF its FNLPBV returns (reference/auto-07p/src/toolboxbv.f90:352), as docs/xppaut-findings.md finding 112 "
+    "explains for XPPAUT's AUTO (the same algorithm)")
 MOTONEURON = ('P2', 'E2', 'T2')  # their 'periodic' run's W458 entry for XPPAUT is replaced by PERIODIC_BP
 UNION_TRACES = {
+    'hill_cycles_pd': [dict(reference='.xppaut', run='branch_3', side='reference', type='LP', index=i, cause=HILL_FOLDS) for i in range(1, 20)]
+                      + [dict(reference='.auto07p', run='branch_3', side='reference', type='LP', index=i, cause=HILL_FOLDS_AUTO07P) for i in range(1, 29)],
+    'hill_cycles_torus': [dict(reference='.xppaut', run='branch_3', side='reference', type='LP', index=i, cause=HILL_FOLDS) for i in range(1, 15)]
+                         + [dict(reference='.auto07p', run='branch_3', side='reference', type='LP', index=i, cause=HILL_FOLDS_AUTO07P) for i in range(1, 26)],
     **{name: [dict(reference='.xppaut', run='periodic', side='reference', type='BP', index=1, cause=PERIODIC_BP)] for name in MOTONEURON},
     'ode_ma23': [dict(reference='.xppaut', run='cycles', side='reference', type='EP', index=303, quantity=q, cause=SNIC_END) for q in ('curve par', 'curve norm')],
     'lrz_cycles': [dict(reference='.xppaut', run=run, side='ours', type='EP', index=74, quantity='curve norm', cause=LRZ_END) for run in ('cycles_hb1', 'branch_3')]
@@ -127,21 +138,8 @@ def workloads(a):
     d = comparison.codes_of_types(dict(model=str(py.with_suffix('.odex')), reason='P1/E1: W269 PY_S1Bf, freshly converted by final tip', runs=[
         dict(name='steady', kind='equilibrium', start=dict(state='current'), parameter='Iapp', autox=eq),
         dict(name='periodic', kind='periodic', start=dict(run='steady', type='hopf', index=1), parameter='Iapp', autox=copy.deepcopy(eq))]))
-    # W551 (#616): the third point of the cycles from the Hopf point, with DS < 0 (finding 86, AUTO-07p finding 8; docs/auto-references.md W551)
-    p1_cause = (
-        "XPPAUT 8.0 (point 3, Iapp 16394.43) and AUTO-07p (point 3, 16394.432) label a BP at the third point of the cycles from the Hopf point (period 2.1616, 15 pA below the Hopf point at "
-        "16409.41), where the cycles have no branch point: an independent computation (docs/studies/floquet_check.py: PY_S1Bf's hand-written exact "
-        "Jacobian, the cycle by Newton's method on the return map, the monodromy matrix from the variational equations) gives the second Floquet "
-        "multiplier 1.00007 (a pair 1 +- 1.4e-4 i) at 16409, then 0.99679 (16400), 0.99490 (16394.43), 0.99439 (16392.93), 0.99003 (16380), "
-        "0.98286 (16358.65) and 0.97692 (16300), the next two 0.9773 and 0.8976. At the Hopf point (16409.41) it is exactly 1 (e^(i w T) = 1, the amplitude "
-        "direction), so cycles born there start with it at 1 and the 1.00007 is that double root split by the integration error; beyond it "
-        "(1 - m)/(16409.41 - Iapp) is constant, 3.41e-4 (16400), 3.40e-4 (16394.43), 3.40e-4 (16392.93), 3.39e-4 (16380): it leaves 1 linearly "
-        "from the Hopf point, as the normal form says, and returns to it nowhere. "
-        "A branch point of cycles needs it at 1; this near-double multiplier just after the Hopf point is also what makes the branch-point test ill-conditioned at the first points. A central-difference monodromy gives the same (0.99489938 at 16394.43), so the Jacobian's differencing "
-        "does not explain the label. It is the kind of start artefact W458 removed from xppautX (the label sits at the third point of a run with "
-        "DS < 0, where stpnps orients the start's phase-condition derivative by the eigen-cycle whatever the sign of DS and the branch-point test's "
-        "determinant changes sign: docs/xppaut-findings.md finding 86, docs/auto07p-findings.md finding 8); a DS > 0 run, which would isolate the orientation, was not made.")
-    d['differences'] = [dict(reference=suffix, run='periodic', side='reference', type='BP', index=1, cause=p1_cause) for suffix in ('.xppaut', '.auto07p')]
+    # W551 (#616) traced a BP of XPPAUT's and AUTO-07p's at the third point of P1's cycles (finding 86, AUTO-07p finding 8): the label follows DS < 0 there. The
+    # cycles now run as follow_all_branches' job runs them, with ds = +step_size, and neither program labels it (W955: the DS > 0 run W551 did not make).
     fixed = copy.deepcopy(d)
     for r in fixed['runs']:
         r['autox'].update(**{'step.min': abs(r['autox']['step.initial'])}, **{'step.max': abs(r['autox']['step.initial'])}, **{'step.adapt_every': 0}, **{'limits.steps': FIXED_POINT_BUDGET})
