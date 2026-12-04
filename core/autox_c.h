@@ -154,12 +154,14 @@ inline bool autox_test_applies(double value) { return !std::isnan(value); }
    instead, so a second zero ahead of the located point shows as a sign
    change (AUTO-07p stores 0, which hides it: docs/auto07p-findings.md 11);
    `offset` is then the arclength from the stored point to where that value
-   was sampled. `after_branch_point` (W585) marks a torus curve's resonance
+   was sampled, and `offset_parameter` (W968, #1052) the parameter there.
+   `after_branch_point` (W585) marks a torus curve's resonance
    whose zero coincided with the branch point located at the stored point,
    left for the next step to locate. */
 struct AutoxTestSample {
   double value = 0;
   std::optional<double> offset;
+  double offset_parameter = 0;
   bool after_branch_point = false;
 };
 

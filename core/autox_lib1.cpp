@@ -453,7 +453,7 @@ constexpr double autox_flat_tangent = 1.5e-8;
    state as it was and no note, as though the step had no crossing. */
 template<class Evaluate, class Advance, class Snapshot, class TorusSingular>
 void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample, const char *kind,
-                          bool user_zero, bool ratio_test, bool parameter_test, bool torus_resonance, const double &parameter, double parameter_start,
+                          bool user_zero, bool ratio_test, bool parameter_test, bool torus_resonance, const double &parameter, double stored_parameter_start,
                           double &dstest, bool &stepped, const std::function<bool()> *accept,
                           Evaluate evaluate, Advance advance, Snapshot snapshot, TorusSingular torus_singular)
 {
@@ -494,6 +494,8 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
 
   const double q_start = q0;
   const double q_end = q1;
+  // the parameter at the step's start: the stored point's, or where the discarded test sample was taken (W968, #1052)
+  const double parameter_start = discarded ? sample.offset_parameter : stored_parameter_start;
   const double parameter_end = parameter; // the stored point's, before the search moves the state
   const double saved_dstest = dstest;
   const double s_start = discarded.value_or(0.);
@@ -713,7 +715,7 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
   // located twice, not a fold.
   if (converged && parameter_test && sharp_fold && !at_stored_point) {
     const double travel = ds < 0 ? -1 : 1;
-    if (discarded || !((parameter - parameter_start) * q_start * travel > 0 && (parameter_end - parameter) * q_end * travel > 0)) {
+    if (!((parameter - parameter_start) * q_start * travel > 0 && (parameter_end - parameter) * q_end * travel > 0)) {
       converged = false;
       refused = xpp::format("its test is the tangent's parameter component, and the parameter does not turn there: it is {:.10g} at the start of the step, {:.10g} at the point and {:.10g} at the end, against the tangent's {:.3g} and {:.3g}",
                             parameter_start, parameter, parameter_end, q_start, q_end);
@@ -729,6 +731,7 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
     if (iterations > 0 && ahead * saved_dstest > 0) {
       q = q_end;
       sample.offset = ahead;
+      sample.offset_parameter = parameter_end;
     } else {
       q = 0.;
     }
