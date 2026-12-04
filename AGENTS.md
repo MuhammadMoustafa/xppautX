@@ -208,7 +208,12 @@ run, by any agent, Claude or Codex, the reviewer included, takes one of
 the machine's three slots. This applies to the Windows laptop (WSL and
 Git Bash). On the Ubuntu machine (W448, #511) builds and checks run
 directly, without heavy.sh, since its locks are Windows folders and it
-hangs there; a timed comparison series is guarded instead by
+hangs there. There, every command that may use much memory (a build, a check, a
+study script, any python a card runs) goes under a cap, one at a time, never several side by side:
+`systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 COMMAND`. An uncapped job that runs
+out of memory makes the kernel kill the desktop and the Claude app and log the maintainer out
+(maintainer's machine, 2026-11-24 and 2026-12-04: four shooting studies side by side, one at 11 GB).
+A timed comparison series is guarded instead by
 `tools/comparison-setup.sh --ready` (W439: the performance governor and no
 other process on the CPU), which the comparison's run.py runs before each
 timed study:
