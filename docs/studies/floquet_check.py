@@ -54,6 +54,7 @@ CONVERGED = 1e-9  # the section's return state, relative to the state (floor 1e-
 MIN_PERIOD = 1.0  # a return sooner than this is the section's own crossing at the start of the integration
 WARMUP = 3  # forward returns before Newton's method
 MAX_NEWTON = 30  # Newton steps on the return map before the cycle is called not found
+SEGMENTS = 8  # of multiple_shooting
 MAX_TIME = 1e6  # of one return
 SHOWN = 4  # multipliers printed
 NORM_TOLERANCE = 1e-12  # relative, of --norm's quadrature over the period (the integration's own error is RTOL)
@@ -87,10 +88,133 @@ def pointer(array):
     return array.ctypes.data_as(ctypes.c_void_p)
 
 
+class Shooter:
+    """The model's cycles by shooting, with its equations' exact derivatives: `cycle(x, target)` at `parameter` = target, from the state x
+    near it, and `monodromy` of a cycle (W960 #1044: docs/studies/w960_motoneuron_floquet.py uses them along a branch)."""
+
+    def __init__(self, odex, parameters, d, scratch, parameter, section, c_file=None):
+        self.odex, self.parameter = odex, parameter
+        self.name, _, level = section.partition('=')
+        self.section_index = odex.states.index(self.name)
+        self.n = n = len(odex.states)
+        eqs = ar.Equations(odex, parameters)
+        if c_file is None:
+            c_file = scratch / 'exact.c'
+            c_file.write_text(exact_source.source(eqs, [0.0] * n, d))
+        lib = compile_equations(c_file, scratch)
+        self.par = np.zeros(max(eqs.npar, ar.PERIOD))
+        user = UserFunctions.in_dll(lib, 'user')
+        self.compiled_func, compiled_stpnt = FUNC(user.func), STPNT(user.stpnt)
+        compiled_stpnt(n, 0.0, pointer(np.zeros(n)), pointer(self.par))
+        for k, v in parameters.items():
+            self.par[eqs.slot[k] - 1] = v
+        self.slot = eqs.slot[parameter] - 1
+        self.icp = np.array([self.slot + 1], dtype=np.intc)
+        self.level = float(level) if level else None
+
+    def func(self, u, ijac):
+        n = self.n
+        f, dfdu, dfdp = np.empty(n), np.zeros((n, n), order='F'), np.zeros((n, max(self.slot + 1, 1)), order='F')
+        self.compiled_func(n, pointer(u), pointer(self.icp), pointer(self.par), ijac, pointer(f), pointer(dfdu), pointer(dfdp))
+        return f, dfdu
+
+    def rhs(self, t, u):
+        return self.func(u, 0)[0]
+
+    def variational(self, t, w):
+        f, j = self.func(w[:self.n], 1)
+        return np.concatenate([f, j @ w[self.n:]])
+
+    def flow(self, x, time, events=None):
+        return solve_ivp(self.rhs, (0, time), x, method='LSODA', rtol=RTOL, atol=ATOL, events=events)
+
+    def transition(self, x0, time):
+        """the state at `time` from x0 and the matrix of the variational equations over it (the monodromy matrix when `time` is a cycle's
+        period), one column at a time with the state (a matrix at once lost 4e-7 of the trivial multiplier)"""
+        n = self.n
+        ends = [solve_ivp(self.variational, (0, time), np.concatenate([x0, np.eye(n)[:, k]]), method='LSODA', rtol=RTOL, atol=ATOL).y[:, -1]
+                for k in range(n)]
+        return ends[0][:n], np.array([e[n:] for e in ends]).T
+
+    def monodromy(self, x0, period):
+        return self.transition(x0, period)[1]
+
+    def section_return(self, x0, at):
+        """the time and state of the next upward crossing of the section after x0 (a state on the section or not): the first
+        MIN_PERIOD is integrated before the crossing is watched, so the one x0 is on does not count"""
+        def crossing(t, u):
+            return u[self.section_index] - at
+        crossing.direction = 1
+        crossing.terminal = True
+        x_after = self.flow(x0, MIN_PERIOD).y[:, -1]
+        r = self.flow(x_after, MAX_TIME, crossing)
+        if not len(r.t_events[0]):
+            raise SystemExit('no crossing of %s = %r up to t = %g at %s = %r' % (self.name, at, MAX_TIME, self.parameter, self.par[self.slot]))
+        return MIN_PERIOD + r.t_events[0][0], r.y_events[0][0]
+
+    def cycle(self, x, target, warmup=WARMUP):
+        """the cycle at `parameter` = target that Newton's method on the return map finds from the state x: (period, a state of it on the section);
+        an unstable cycle takes `warmup` 0, since the flow pulls a state away from it"""
+        self.par[self.slot] = target
+        at = self.level if self.level is not None else x[self.section_index]
+        x0 = self.section_return(x, at)[1]
+        unit = np.zeros(self.n)
+        unit[self.section_index] = 1.0
+        for _ in range(warmup):  # a few returns of the flow, which pull a stable cycle's neighbours in
+            x0 = self.section_return(x0, at)[1]
+        for _ in range(MAX_NEWTON):
+            # Newton's method on the return map P (x0 on the section): DP = (I - f(x1) e^T / (e . f(x1))) Phi, e the section's state
+            period, x1 = self.section_return(x0, at)
+            if np.max(np.abs(x1 - x0) / np.maximum(np.abs(x0), 1e-3)) < CONVERGED:
+                return period, x0
+            f1 = self.func(x1, 0)[0]
+            dp = (np.eye(self.n) - np.outer(f1, unit) / f1[self.section_index]) @ self.monodromy(x0, period)
+            step = np.linalg.lstsq(dp - np.eye(self.n), -(x1 - x0), rcond=None)[0]
+            x0 = x0 + step - unit * step[self.section_index]  # stay on the section
+        raise SystemExit('the cycle did not converge in %d Newton steps at %s = %r' % (MAX_NEWTON, self.parameter, target))
+
+
+    def multiple_shooting(self, x, target, period, segments=SEGMENTS):
+        """the cycle at `parameter` = target by multiple shooting, for a cycle too unstable for one return (a multiplier of 1e3 turns a
+        1e-4 error of the start into a lost orbit): from the state x on or near it and a guess of the period, `segments` states x_k with
+        phi_h(x_k) = x_k+1 (h = T / segments, x_segments = x_0) and the phase condition (x_0 - x) . f(x) = 0, Newton's method on all
+        of them and T together with the variational equations of each segment. Returns (period, x_0, the monodromy matrix at x_0: the product of
+        the segments' matrices)"""
+        n, m = self.n, segments
+        self.par[self.slot] = target
+        f_ref = self.func(x, 0)[0]
+        xs = [x]
+        for k in range(1, m):
+            xs.append(self.flow(xs[-1], period / m).y[:, -1])
+        z = np.concatenate(xs + [[period]])
+        for _ in range(MAX_NEWTON):
+            h = z[-1] / m
+            f = np.empty(n * m + 1)
+            jac = np.zeros((n * m + 1, n * m + 1))
+            matrices = []
+            for k in range(m):
+                end, phi = self.transition(z[k * n:(k + 1) * n], h)
+                matrices.append(phi)
+                nxt = (k + 1) % m
+                f[k * n:(k + 1) * n] = end - z[nxt * n:(nxt + 1) * n]
+                jac[k * n:(k + 1) * n, k * n:(k + 1) * n] += phi
+                jac[k * n:(k + 1) * n, nxt * n:(nxt + 1) * n] -= np.eye(n)
+                jac[k * n:(k + 1) * n, -1] = self.func(end, 0)[0] / m
+            f[-1] = (z[:n] - x) @ f_ref
+            jac[-1, :n] = f_ref
+            if np.max(np.abs(f[:-1]) / np.maximum(np.abs(np.tile(z[:n], m)), 1e-3)) < CONVERGED:
+                monodromy = np.eye(n)
+                for phi in matrices:
+                    monodromy = phi @ monodromy
+                return z[-1], z[:n], monodromy
+            z = z + np.linalg.solve(jac, -f)
+        raise SystemExit('the cycle did not converge in %d Newton steps at %s = %r' % (MAX_NEWTON, self.parameter, target))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     source = p.add_mutually_exclusive_group(required=True)
-    source.add_argument('--description', help="a tests/auto description's name: its model, parameters and diagram baseline")
+    source.add_argument('--description', help="a tests/autox description's name: its model, parameters and diagram baseline")
     source.add_argument('--odex', help='a model (.odex); needs --diagram')
     p.add_argument('--c', help='a hand-written C equation file with exact derivatives (default: generated from the model)')
     p.add_argument('--diagram', help='a diagram.csv whose periodic points start the cycle')
@@ -101,92 +225,22 @@ def main():
     p.add_argument('values', nargs='+', type=float)
     a = p.parse_args()
     if a.description:
-        d = ar.read_description(ROOT / 'tests/auto' / (a.description + '.json'))
-        odex, parameters, diagram = Odex(ROOT / d['model']), d.get('parameters', {}), ROOT / 'tests/auto' / (a.description + '.diagram.csv')
+        d = ar.read_description(ROOT / 'tests/autox' / (a.description + '.json'))
+        odex, parameters, diagram = Odex(ROOT / d['model']), d.get('parameters', {}), ROOT / 'tests/autox' / (a.description + '.diagram.csv')
     else:
         d = dict(runs=[dict(parameter=a.parameter)])
         odex, parameters, diagram = Odex(Path(a.odex)), {}, Path(a.diagram)
-    name, _, level = a.section.partition('=')
-    section_index = odex.states.index(name)
-    n = len(odex.states)
     with tempfile.TemporaryDirectory(prefix='floquet-') as tmp:
-        scratch = Path(tmp)
-        eqs = ar.Equations(odex, parameters)
-        if a.c:
-            c_file = Path(a.c)
-        else:
-            c_file = scratch / 'exact.c'
-            c_file.write_text(exact_source.source(eqs, [0.0] * n, d))
-        lib = compile_equations(c_file, scratch)
-        par = np.zeros(max(eqs.npar, ar.PERIOD))
-        user = UserFunctions.in_dll(lib, 'user')
-        compiled_func, compiled_stpnt = FUNC(user.func), STPNT(user.stpnt)
-        compiled_stpnt(n, 0.0, pointer(np.zeros(n)), pointer(par))
-        for k, v in parameters.items():
-            par[eqs.slot[k] - 1] = v
-        slot = eqs.slot[a.parameter] - 1
-        icp = np.array([slot + 1], dtype=np.intc)
-
-        def func(u, ijac):
-            f, dfdu, dfdp = np.empty(n), np.zeros((n, n), order='F'), np.zeros((n, max(slot + 1, 1)), order='F')
-            compiled_func(n, pointer(u), pointer(icp), pointer(par), ijac, pointer(f), pointer(dfdu), pointer(dfdp))
-            return f, dfdu
-
-        def rhs(t, u):
-            return func(u, 0)[0]
-
-        def variational(t, w):
-            f, j = func(w[:n], 1)
-            return np.concatenate([f, j @ w[n:]])
-
-        def flow(x, time, events=None):
-            return solve_ivp(rhs, (0, time), x, method='LSODA', rtol=RTOL, atol=ATOL, events=events)
-
+        shooter = Shooter(odex, parameters, d, Path(tmp), a.parameter, a.section, Path(a.c) if a.c else None)
+        n = shooter.n
         for target in a.values:
-            par[slot] = target
-            x = nearest_cycle_point(diagram, odex, slot + 1, target)
-            at = float(level) if level else x[section_index]
-
-            def crossing(t, u):
-                return u[section_index] - at
-            crossing.direction = 1
-            crossing.terminal = True
-
-            def monodromy(x0, period):
-                """the variational equations over `period`, one column at a time, with the state"""
-                return np.array([solve_ivp(variational, (0, period), np.concatenate([x0, np.eye(n)[:, k]]), method='LSODA', rtol=RTOL, atol=ATOL).y[n:, -1]
-                                 for k in range(n)]).T
-
-            def section_return(x0):
-                """the time and state of the next upward crossing after x0 (a state on the section or not): the first
-                MIN_PERIOD is integrated before the crossing is watched, so the one x0 is on does not count"""
-                x_after = flow(x0, MIN_PERIOD).y[:, -1]
-                r = flow(x_after, MAX_TIME, crossing)
-                if not len(r.t_events[0]):
-                    raise SystemExit('no crossing of %s = %r up to t = %g at %s = %r' % (name, at, MAX_TIME, a.parameter, target))
-                return MIN_PERIOD + r.t_events[0][0], r.y_events[0][0]
-
-            x0 = section_return(x)[1]
-            unit = np.zeros(n)
-            unit[section_index] = 1.0
-            for _ in range(WARMUP):  # a few returns of the flow, which pull a stable cycle's neighbours in
-                x0 = section_return(x0)[1]
-            for _ in range(MAX_NEWTON):
-                # Newton's method on the return map P (x0 on the section): DP = (I - f(x1) e^T / (e . f(x1))) Phi, e the section's state
-                period, x1 = section_return(x0)
-                if np.max(np.abs(x1 - x0) / np.maximum(np.abs(x0), 1e-3)) < CONVERGED:
-                    break
-                f1 = func(x1, 0)[0]
-                dp = (np.eye(n) - np.outer(f1, unit) / f1[section_index]) @ monodromy(x0, period)
-                step = np.linalg.lstsq(dp - np.eye(n), -(x1 - x0), rcond=None)[0]
-                x0 = x0 + step - unit * step[section_index]  # stay on the section
-            else:
-                raise SystemExit('the cycle did not converge in %d Newton steps at %s = %r' % (MAX_NEWTON, a.parameter, target))
+            x = nearest_cycle_point(diagram, odex, shooter.slot + 1, target)
+            period, x0 = shooter.cycle(x, target)
             if a.norm:
-                cycle = solve_ivp(rhs, (0, period), x0, method='LSODA', rtol=RTOL, atol=ATOL, dense_output=True).sol
+                cycle = solve_ivp(shooter.rhs, (0, period), x0, method='LSODA', rtol=RTOL, atol=ATOL, dense_output=True).sol
                 mean_square = quad_vec(lambda t: (cycle(t) ** 2).sum(), 0, period, epsrel=NORM_TOLERANCE, limit=NORM_INTERVALS)[0] / period
                 print('%s %r: period %.8f, L2 norm %.10f' % (a.parameter, target, period, math.sqrt(mean_square)))
-            monodromies = {'exact': monodromy(x0, period)}
+            monodromies = {'exact': shooter.monodromy(x0, period)}
             if a.difference:
                 phi = np.empty((n, n))
                 for i in range(n):
@@ -195,7 +249,7 @@ def main():
                     for sign in (1, -1):
                         start = x0.copy()
                         start[i] += sign * h
-                        ends.append(flow(start, period).y[:, -1])
+                        ends.append(shooter.flow(start, period).y[:, -1])
                     phi[:, i] = (ends[0] - ends[1]) / (2 * h)
                 monodromies['difference'] = phi
             for kind, phi in monodromies.items():

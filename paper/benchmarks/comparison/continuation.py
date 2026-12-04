@@ -94,13 +94,25 @@ HILL_FOLDS = (
 HILL_FOLDS_AUTO07P = HILL_FOLDS.replace("XPPAUT labels the noise around zero of the parameter component of its tangent, as docs/xppaut-findings.md finding 112 explains",
     "AUTO-07p labels the noise around zero of the same test, the fold value FLDF, the first free parameter's component of the unit tangent, that its FNLPBV returns (reference/auto-07p/src/toolboxbv.f90:352), as docs/xppaut-findings.md finding 112 "
     "explains for XPPAUT's AUTO (the same algorithm)")
+MOTONEURON_CYCLES = (
+    "docs/studies/w960_motoneuron_floquet.py (the model's equations, exact derivatives, multiple shooting, the monodromy matrices' multipliers, none of the programs' collocation) at the stored cycles of "
+    "xppautX's branch from the second Hopf point (branch -4 of the pilot): the fold test psi, the product of (1 - mu) over the multipliers but the trivial one, changes sign "
+    "between stored points 117 and 118 (ampPar 0.18702, period 31.5), 133 and 134 (0.195547), 145 and 146 (0.194268) and at the first two folds, and at no other: it is positive at every cycle "
+    "from ampPar 0.1915 to 0.1950, where XPPAUT labels two BPs (0.192083, 0.1933815), the multipliers nearest +1 being 0.975, 0.975 and 0.93")
+XPPAUT_MOTONEURON_BP = "XPPAUT's BP is not a crossing: " + MOTONEURON_CYCLES
+XPPAUT_MOTONEURON_LP_TWICE = ("XPPAUT labels the fold at ampPar 0.1942678 twice (points 143 and 149, periods 24.412246 and 24.411941) where one crossing of psi is: " + MOTONEURON_CYCLES)
+XPPAUT_MOTONEURON_LP_MISSED = ("XPPAUT labels no fold at ampPar 0.195547 (period 27.68), on its own curve, where psi changes sign and the parameter turns: " + MOTONEURON_CYCLES)
 MOTONEURON = ('P2', 'E2', 'T2')  # their 'periodic' run's W458 entry for XPPAUT is replaced by PERIODIC_BP
 UNION_TRACES = {
     'hill_cycles_pd': [dict(reference='.xppaut', run='branch_3', side='reference', type='LP', index=i, cause=HILL_FOLDS) for i in range(1, 20)]
                       + [dict(reference='.auto07p', run='branch_3', side='reference', type='LP', index=i, cause=HILL_FOLDS_AUTO07P) for i in range(1, 29)],
     'hill_cycles_torus': [dict(reference='.xppaut', run='branch_3', side='reference', type='LP', index=i, cause=HILL_FOLDS) for i in range(1, 15)]
                          + [dict(reference='.auto07p', run='branch_3', side='reference', type='LP', index=i, cause=HILL_FOLDS_AUTO07P) for i in range(1, 26)],
-    **{name: [dict(reference='.xppaut', run='periodic', side='reference', type='BP', index=1, cause=PERIODIC_BP)] for name in MOTONEURON},
+    **{name: [dict(reference='.xppaut', run='periodic', side='reference', type='BP', index=1, cause=PERIODIC_BP)]
+       + ([dict(reference='.xppaut', run='branch_3', side='reference', type='BP', index=i, cause=XPPAUT_MOTONEURON_BP) for i in (1, 2)]
+          + [dict(reference='.xppaut', run='branch_3', side='reference', type='LP', index=5, cause=XPPAUT_MOTONEURON_LP_TWICE),
+             dict(reference='.xppaut', run='branch_3', side='ours', type='LP', index=3, cause=XPPAUT_MOTONEURON_LP_MISSED)] if name != 'E2' else [])
+       for name in MOTONEURON},
     'ode_ma23': [dict(reference='.xppaut', run='cycles', side='reference', type='EP', index=303, quantity=q, cause=SNIC_END) for q in ('curve par', 'curve norm')],
     'lrz_cycles': [dict(reference='.xppaut', run=run, side='ours', type='EP', index=74, quantity='curve norm', cause=LRZ_END) for run in ('cycles_hb1', 'branch_3')]
                   + [dict(reference=ref, run='branch_3', side='reference', type='BP', index=1, cause=LRZ_TWIN) for ref in ('.auto07p', '.xppaut')],
@@ -153,6 +165,8 @@ def workloads(a):
     # and the norm bound the references are given (tools/auto_reference.py FIXED A1): XPPAUT's equilibria down to -10 end at norm 1000, ours went on to 1459
     mdb_options = {'limits.parameter_max': .62, 'limits.norm_max': 1000}
     p2 = four_modes.unified(mdb, hand=(), options=mdb_options)
+    # W960 (#1044): follow_all_branches' last job, the -DS switch at the cycles' BP at ampPar 0.1949005, ends unconverged (W963, #1047), as in tests/autox/ode_motoneuron6c_follow_all.json
+    p2['runs'][0]['ends_unconverged'] = True
     p2['xppaut_unavailable'] = {'branch_9': BRANCH_9_CAUSE}
     result += [('P2', p2, ['periodic'], True), ('E2', copy.deepcopy(p2), ['steady'], True)]
     for n in (50, 100, 200, 350):
@@ -171,6 +185,7 @@ def workloads(a):
         # Preserve W431's +/-0.1 and DSMAX .5; bound the density in both directions.
         r['autox'].update(**{'limits.parameter_min': 0}, **{'limits.parameter_max': .000336})
     t2 = four_modes.unified(t2, hand=('hb_up', 'hb_down'), options=mdb_options)
+    t2['runs'][0]['ends_unconverged'] = True  # as p2's (W963)
     t2['xppaut_unavailable'] = {'branch_9': BRANCH_9_CAUSE}
     # The former traces belong to another parameter order/window. Fresh
     # discrepancies are reported by the pilot, never silently transferred;
