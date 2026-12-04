@@ -165,8 +165,6 @@ def workloads(a):
     # and the norm bound the references are given (tools/auto_reference.py FIXED A1): XPPAUT's equilibria down to -10 end at norm 1000, ours went on to 1459
     mdb_options = {'limits.parameter_max': .62, 'limits.norm_max': 1000}
     p2 = four_modes.unified(mdb, hand=(), options=mdb_options)
-    # W960 (#1044): follow_all_branches' last job, the -DS switch at the cycles' BP at ampPar 0.1949005, ends unconverged (W963, #1047), as in tests/autox/ode_motoneuron6c_follow_all.json
-    p2['runs'][0]['ends_unconverged'] = True
     p2['xppaut_unavailable'] = {'branch_9': BRANCH_9_CAUSE}
     result += [('P2', p2, ['periodic'], True), ('E2', copy.deepcopy(p2), ['steady'], True)]
     for n in (50, 100, 200, 350):
@@ -185,7 +183,6 @@ def workloads(a):
         # Preserve W431's +/-0.1 and DSMAX .5; bound the density in both directions.
         r['autox'].update(**{'limits.parameter_min': 0}, **{'limits.parameter_max': .000336})
     t2 = four_modes.unified(t2, hand=('hb_up', 'hb_down'), options=mdb_options)
-    t2['runs'][0]['ends_unconverged'] = True  # as p2's (W963)
     t2['xppaut_unavailable'] = {'branch_9': BRANCH_9_CAUSE}
     # The former traces belong to another parameter order/window. Fresh
     # discrepancies are reported by the pilot, never silently transferred;

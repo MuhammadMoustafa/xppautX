@@ -133,8 +133,6 @@ def unfold(spec, data, joined):
                 run['switch'] = True
         # the periodic run of the spec that starts at this point keeps its name (a traced difference names it)
         run['name'] = names[n] = next((c for c, s in chain.items() if s == run['start'] and run['kind'] == 'periodic'), 'branch_%s' % ibr)
-        if out.code(hi - 1) == 'MX':
-            run['ends_unconverged'] = True  # the job ended where it did not converge, as a branch the diagram holds (autoxcompare's execute_run)
         kinds[run['name']] = run['kind']
         off_runs.append(run)
         ranges[run['name']] = (lo, hi)
