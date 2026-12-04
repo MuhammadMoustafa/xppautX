@@ -32,7 +32,7 @@ const char *stop_key(int why)
         "", autox_settings_num_key(AUTOX_NUM_PARAMETER_MIN), autox_settings_num_key(AUTOX_NUM_PARAMETER_MAX),
         autox_settings_num_key(AUTOX_NUM_NORM_MIN), autox_settings_num_key(AUTOX_NUM_NORM_MAX), autox_settings_num_key(AUTOX_NUM_MAX_STEPS),
         "user", "mark", "noconv", "noconv-fixed", "noconv-min", "noconv-switch-fixed", "noconv-switch-min", "jacobian",
-        "period_unbounded", "snic", "homoclinic", "heteroclinic", "hopf_end", "branch_closed",
+        "period_unbounded", "snic", "homoclinic", "heteroclinic", "hopf_end", "branch_closed", "no_second_branch",
     };
     return keys[static_cast<std::size_t>(why)];
 }
@@ -114,6 +114,10 @@ std::string describe(const AutoxParts &s, const AutoxStop &st, int why, const Au
         value = st.noconv.ds, limit = st.noconv.dsmin;
         return "no convergence switching branches, even at the smallest step (" + key(AUTOX_NUM_MIN_STEP_SIZE) + " " + num(st.noconv.dsmin) +
                newton(st.noconv) + ")" + singular(st.noconv) + mesh_hint(s, at);
+    case AUTOX_STOP_NO_SECOND_BRANCH:
+        value = st.noconv.ds, limit = st.noconv.dsmin;
+        return "no second branch to follow from the branch point: the first step along its second tangent does not converge, even at the smallest step (" +
+               key(AUTOX_NUM_MIN_STEP_SIZE) + " " + num(st.noconv.dsmin) + newton(st.noconv) + ")" + singular(st.noconv) + mesh_hint(s, at);
     case AUTOX_STOP_NOCONV:
         return "no convergence";
     case AUTOX_STOP_JACOBIAN:
@@ -241,7 +245,7 @@ void autox_stop_branch_end(AutoxRun &run, const AutoxStopAt *at)
         st.last_text = std::move(text);
         st.ends.push_back({why, stop_key(why), st.last_br, st.last_pt, st.last_text});
         /* no convergence is no limit the user set: said where autoX's Output is not shown too */
-        if (why >= AUTOX_STOP_NOCONV && why <= AUTOX_STOP_NOCONV_SWITCH_MIN && !xpp::log_autox_enabled())
+        if (((why >= AUTOX_STOP_NOCONV && why <= AUTOX_STOP_NOCONV_SWITCH_MIN) || why == AUTOX_STOP_NO_SECOND_BRANCH) && !xpp::log_autox_enabled())
             xpp::log(XPP_LOG_WARN, "autoX: branch {:d} stopped at point {:d}: {}\n", st.last_br, st.last_pt, st.last_text);
     });
     st.noconv = {}; /* a NOTE says how the next one failed */

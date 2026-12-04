@@ -5436,7 +5436,9 @@ step_boundary(iap_type *iap, rap_type *rap, double *par, std::ptrdiff_t *icp, Pr
 
  L12:
   xpp::format_append(iap->run->diagnostics_text,"{:4} {:5}, NOTE:No convergence using minimum step size\n",ibr,ntop);
-  xpp::autox_stop_noconv(iap->run->stop, {xpp::AUTOX_STOP_NOCONV_MIN, *rds, dsmin, itnw, epsl, epsu, iap->run->solve_boundary_work.pivot}); /* xppautX: T23 */
+  /* the first step of a branch switch (ISW=-1, restarting at a branch point) is along the second null vector: where no step converges, down to
+     the smallest, no branch of solutions leaves the point that way (W963: a branch point the cycles' own multipliers do not show) */
+  xpp::autox_stop_noconv(iap->run->stop, {iap->isw == -1 && ntot == 1 ? xpp::AUTOX_STOP_NO_SECOND_BRANCH : xpp::AUTOX_STOP_NOCONV_MIN, *rds, dsmin, itnw, epsl, epsu, iap->run->solve_boundary_work.pivot}); /* xppautX: T23 */
  L13:
   for (i = 0; i < nfpr; ++i) {
     rlcur[i] = rlold[i];

@@ -50,6 +50,7 @@ enum AutoxStopWhy {
     AUTOX_STOP_HETEROCLINIC,/* ... at a heteroclinic cycle between saddles */
     AUTOX_STOP_HOPF_END,    /* a cycle branch's amplitude fell to about zero at a Hopf point (W604) */
     AUTOX_STOP_CLOSED,      /* the branch came back to its own start (W604) */
+    AUTOX_STOP_NO_SECOND_BRANCH, /* a branch switch's first step, along the second null vector, converges at no step size down to the smallest (W963) */
     AUTOX_STOP_N
 };
 

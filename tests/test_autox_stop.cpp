@@ -119,6 +119,17 @@ TEST_CASE("test_autox_stop")
     xpp::autox_stop_branch_end(run, &at);
     xpp::autox_stop_last(stop, &st);
     CHECK_STR(st.key, "noconv-switch-fixed");
+
+    /* W963: a branch switch's first step converging at no size down to the smallest says there is no second branch */
+    at = inside();
+    at.noconv = 1;
+    xpp::autox_stop_noconv(stop, {xpp::AUTOX_STOP_NO_SECOND_BRANCH, -1e-5, 0.0001, 5, 1e-7, 1e-6, 1});
+    xpp::autox_stop_branch_end(run, &at);
+    xpp::autox_stop_last(stop, &st);
+    CHECK_STR(st.key, "no_second_branch");
+    CHECK(st.why == xpp::AUTOX_STOP_NO_SECOND_BRANCH && st.value == 1e-5 && st.limit == 0.0001);
+    CHECK_STR(st.text, "no second branch to follow from the branch point: the first step along its second tangent does not converge, even at the smallest step "
+                       "(step.min 0.0001; newton.max_iterations 5, newton.parameter_tolerance 1e-07, newton.state_tolerance 1e-06)");
     xpp::autox_stop_clear(stop);
     xpp::autox_stop_last(stop, &st);
     CHECK(st.why == xpp::AUTOX_STOP_NONE);
