@@ -92,7 +92,7 @@ HILL_FOLDS = (
     "multipliers 1, 1 and exp(0.3 T) = 43.376 twice at every amplitude: docs/studies/w955_hill_degenerate_family.py), which has no fold. XPPAUT labels the "
     "noise around zero of the parameter component of its tangent, as docs/xppaut-findings.md finding 112 explains; xppautX labels none (W958).")
 HILL_FOLDS_AUTO07P = HILL_FOLDS.replace("XPPAUT labels the noise around zero of the parameter component of its tangent, as docs/xppaut-findings.md finding 112 explains",
-    "AUTO-07p labels the noise around zero of the same test, the fold flag FLDF its FNLPBV returns (reference/auto-07p/src/toolboxbv.f90:352), as docs/xppaut-findings.md finding 112 "
+    "AUTO-07p labels the noise around zero of the same test, the fold value FLDF, the first free parameter's component of the unit tangent, that its FNLPBV returns (reference/auto-07p/src/toolboxbv.f90:352), as docs/xppaut-findings.md finding 112 "
     "explains for XPPAUT's AUTO (the same algorithm)")
 MOTONEURON = ('P2', 'E2', 'T2')  # their 'periodic' run's W458 entry for XPPAUT is replaced by PERIODIC_BP
 UNION_TRACES = {
