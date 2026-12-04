@@ -676,10 +676,12 @@ void locate_special_point(iap_type &iap, rap_type &rap, AutoxTestSample &sample,
   if (converged && (discarded || bisected) && !at_stored_point) {
     const double width = std::abs(s1 - s0);
     const double ratio = autox_crossing_slope_ratio(q_end - q_start, step_length, q1 - q0, width);
+    const bool steep = !(ratio <= autox_crossing_slope_ratio_max);
+    sharp_fold = steep && parameter_test && autox_zero_is_small(q1, q_start, q_end);
     if (iterations == 0) {
       converged = false;
       refused = "its test is within the tolerance of zero at the end of the step, with no search to show it crosses there";
-    } else if (!(ratio <= autox_crossing_slope_ratio_max) && !(sharp_fold = parameter_test && autox_zero_is_small(q1, q_start, q_end))) {
+    } else if (steep && !sharp_fold) {
       converged = false;
       refused = xpp::format("its test is not a smooth crossing: across the last {:.3g} of the search its slope is {:.3g} times its slope across the step, more than {} either way",
                             width, ratio, autox_crossing_slope_ratio_max);
