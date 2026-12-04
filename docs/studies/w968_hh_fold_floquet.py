@@ -49,7 +49,7 @@ def main():
             x = np.array([float(r['u0.' + s.upper()]) for s in odex.states])
             try:
                 period, x0, monodromy = shooter.multiple_shooting(x, par, float(r['per']), a.segments)
-            except SystemExit as e:
+            except (SystemExit, np.linalg.LinAlgError) as e:  # no cycle found, or the shooting system singular
                 print('row %3d I %.10f: %s' % (i, par, e), flush=True)
                 continue
             values, trivial = w960.multipliers(shooter, x0, monodromy)
